@@ -42,3 +42,1012 @@ body {
   box-sizing: border-box;
   border-radius: 0;
 }
+
+/* ==========================================================================
+   Task 8 外壳：命令栏 / 首屏大字（Hero）/ 今日看板 / 七日轨
+   变体全部沿用 <html data-ef-*>；这里只写布局与组件扩展，颜色只取 --ef-* 与命令栏固定深色。
+   入场复用 kit 的 .ef-tri.ef-in-sweep（600ms）、.ef-in-drive（620ms，空心晚 140ms）、
+   .ef-in-power（520ms，--i 0/1/2 → 120/220/320ms 起步，最晚 840ms 结束）。
+   ========================================================================== */
+
+/* 视觉隐藏但可被读屏读取：唯一 role="status" live region。 */
+.hoso-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.hoso-wrap {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+.hoso-main {
+  display: block;
+}
+
+.hoso-loading {
+  margin: 0;
+  padding: 3rem 0;
+  font-family: var(--ef-font-text);
+  font-size: 1rem;
+  color: var(--ef-ink-2);
+}
+
+/* ---------- 命令栏（两主题都深色：#161616 底 / #ededed 字） ---------- */
+
+.hoso-cmdbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0 1.4rem;
+  min-height: 60px;
+  background: #161616;
+  color: #ededed;
+}
+
+.ef-cmdbar .hoso-brand {
+  flex: none;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.ef-cmdbar .hoso-seal {
+  flex: none;
+  font-family: var(--ef-font-text);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.ef-cmdbar .hoso-brand-name {
+  font-family: var(--ef-font-text);
+  font-stretch: normal;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #ededed;
+}
+
+.hoso-brand-en {
+  font-family: var(--ef-font-ui);
+  font-size: 0.625rem;
+  font-stretch: var(--ef-wider);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #b8b8b8;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ef-cmdbar .hoso-cmd-nav {
+  flex-wrap: nowrap;
+  align-self: stretch;
+  margin-right: auto;
+}
+
+.ef-cmdbar .hoso-cmd-nav a {
+  min-height: 60px;
+  padding: 0.3rem 0.9rem 0.3rem 0.65rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.ef-cmdbar .hoso-cmd-util {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 0.7rem;
+  margin-left: auto;
+  color: #ededed;
+  font-size: 0.8rem;
+}
+
+.hoso-cmd-clock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.hoso-cmd-clock-label {
+  font-family: var(--ef-font-ui);
+  font-size: 0.68rem;
+  font-stretch: var(--ef-wider);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #b8b8b8;
+}
+
+.hoso-cmd-clock-time {
+  font-family: var(--ef-font-ui);
+  font-size: 0.95rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: #ededed;
+}
+
+.hoso-clock-short,
+.hoso-theme-short,
+.hoso-refresh-short {
+  display: none;
+}
+
+/* 命令栏按钮：透明底浅字 + 细描边，切角沿用 kit .ef-btn 的掩码；hover/focus 黄色自左擦入。 */
+.hoso-cmdbar .hoso-cmd-btn {
+  --fill: transparent;
+  --wipe: var(--ef-signal);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.95rem 0 0.7rem;
+  border: 1px solid #454545;
+  background: transparent;
+  color: #ededed;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.hoso-cmdbar .hoso-cmd-btn[aria-busy='true'] {
+  background:
+    repeating-linear-gradient(-45deg, transparent 0 5px, #4a4a4a 5px 6.5px),
+    #232323;
+  color: #ededed;
+  opacity: 1;
+}
+
+.hoso-cmdbar :focus-visible {
+  outline: 2px solid var(--ef-signal);
+  outline-offset: 2px;
+}
+
+.hoso-cmdbar .ef-btn:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (max-width: 900px) {
+  .hoso-cmdbar .hoso-cmd-nav {
+    display: none;
+  }
+
+  .hoso-cmdbar .hoso-brand-en {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .hoso-cmdbar {
+    min-height: 56px;
+    gap: 0 0.75rem;
+  }
+
+  .ef-cmdbar .hoso-cmd-nav a {
+    min-height: 56px;
+  }
+
+  .ef-cmdbar .hoso-cmd-util {
+    gap: 0.45rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .hoso-cmdbar .hoso-clock-full,
+  .hoso-cmdbar .hoso-theme-full,
+  .hoso-cmdbar .hoso-refresh-full {
+    display: none;
+  }
+
+  .hoso-cmdbar .hoso-clock-short,
+  .hoso-cmdbar .hoso-theme-short,
+  .hoso-cmdbar .hoso-refresh-short {
+    display: inline;
+  }
+
+  .hoso-cmdbar .hoso-cmd-btn {
+    padding: 0 0.55rem 0 0.45rem;
+  }
+
+  .hoso-cmd-clock-label {
+    font-size: 0.62rem;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* ---------- 首屏：文案 7 / 看板 5 ---------- */
+
+.hoso-top {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: start;
+  gap: clamp(2rem, 3.4vw, 3.5rem);
+  padding-top: clamp(0.9rem, 1.7vw, 1.5rem);
+  padding-bottom: clamp(1rem, 1.8vw, 1.5rem);
+}
+
+/* Hero */
+.hoso-hero {
+  min-width: 0;
+}
+
+.hoso-hero-eyebrow {
+  margin: 0 0 0.45rem;
+  color: var(--ef-ink-2);
+}
+
+/* 空心 THIS WEEK 绝对定位右下（bottom:0）；padding-bottom = 空心字号 × 0.84 行高 × 0.86，
+   使空心行与实心 h1 下沿在任意断点都保持约 8% 的视觉压叠，而不溢出容器。 */
+.hoso-hero-title {
+  position: relative;
+  margin-bottom: 0.5rem;
+  padding-bottom: calc(clamp(2rem, 4.2vw, 4.25rem) * 0.7224);
+}
+
+/* 高于 kit 的 `.ef :is(h1,h2,h3,h4){line-height:1.35}`（0,1,1），保证 0.84 行高生效。 */
+.hoso-hero .hoso-hero-h1 {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: clamp(3.3rem, 8vw, 8.25rem);
+  font-weight: 900;
+  line-height: 0.84;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: var(--ef-ink);
+}
+
+.hoso-hero-hollow {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  font-family: var(--ef-font-ui);
+  font-size: clamp(2rem, 4.2vw, 4.25rem);
+  font-stretch: var(--ef-wider);
+  font-weight: 900;
+  line-height: 0.84;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 2px var(--ef-ink);
+  pointer-events: none;
+  user-select: none;
+}
+
+@supports not (-webkit-text-stroke: 1px #000) {
+  .hoso-hero-hollow {
+    color: var(--ef-ink-2);
+  }
+}
+
+.hoso-lede {
+  max-width: 34rem;
+  margin: 0 0 0.85rem;
+  font-family: var(--ef-font-text);
+  font-size: 1.0625rem;
+  font-weight: 400;
+  line-height: 1.8;
+  color: var(--ef-ink);
+}
+
+.hoso-lede-line {
+  display: block;
+}
+
+.hoso-hero-actions {
+  margin: 0 0 0.85rem;
+}
+
+.hoso-hero-cta {
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1.75rem 0 1rem;
+  font-size: 0.95rem;
+}
+
+.hoso-hero-facts > li {
+  white-space: nowrap;
+}
+
+/* ---------- 今日看板（直角白板 + 右下 10px 斜线硬影） ---------- */
+
+.hoso-board-wrap {
+  position: relative;
+  z-index: 0;
+  justify-self: end;
+  width: 100%;
+  max-width: 480px;
+}
+
+.hoso-board-shadow {
+  position: absolute;
+  top: 10px;
+  right: -10px;
+  bottom: -10px;
+  left: 10px;
+  z-index: 0;
+  background: var(--ef-hatch);
+  pointer-events: none;
+}
+
+.hoso-board {
+  position: relative;
+  z-index: 1;
+  padding: 0.85rem 1.2rem 1rem;
+  background: var(--ef-panel);
+}
+
+.hoso-board .hoso-board-tab {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin: 0 0 0.65rem;
+  line-height: 1.3;
+}
+
+.hoso-board-tab-en {
+  color: var(--ef-ink-2);
+}
+
+.hoso-board-tab-zh {
+  font-family: var(--ef-font-text);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--ef-ink);
+}
+
+.hoso-board-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.hoso-board-zh {
+  display: block;
+  font-family: var(--ef-font-text);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--ef-ink);
+}
+
+.hoso-board-date-dot {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--ef-ink-2);
+}
+
+.hoso-board-no {
+  flex: none;
+  font-family: var(--ef-font-ui);
+  font-size: clamp(3.6rem, 5vw, 4.5rem);
+  font-stretch: var(--ef-wide);
+  font-weight: 900;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink);
+}
+
+.hoso-board-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--ef-rule);
+}
+
+.hoso-board-clock-label {
+  font-family: var(--ef-font-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ef-ink-2);
+  white-space: nowrap;
+}
+
+.hoso-board-clock-time {
+  font-family: var(--ef-font-ui);
+  font-size: clamp(1.8rem, 2.4vw, 2.3rem);
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink);
+}
+
+.hoso-board-next {
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--ef-rule);
+}
+
+/* 下一部卡片：可点 → 右下切角；纸底细描边；hover/focus 左侧落 4px trace 条。 */
+.hoso-next {
+  --next-cut: 10px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'eyebrow detail'
+    'meta meta'
+    'title countdown';
+  align-items: center;
+  gap: 0.22rem 0.7rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.6rem calc(0.85rem + var(--next-cut)) calc(0.45rem + var(--next-cut)) 0.85rem;
+  border: 1px solid var(--ef-rule);
+  background: var(--ef-paper);
+  color: var(--ef-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--next-cut)),
+    calc(100% - var(--next-cut)) 100%,
+    0 100%
+  );
+}
+
+.hoso-next:focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: -4px;
+}
+
+.hoso-next:is(:hover, :focus-visible) {
+  background: var(--ef-chip);
+}
+
+.hoso-next-eyebrow {
+  grid-area: eyebrow;
+  color: var(--ef-ink-2);
+  white-space: nowrap;
+}
+
+.hoso-next-detail {
+  grid-area: detail;
+  justify-self: end;
+  font-family: var(--ef-font-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ef-ink-2);
+  white-space: nowrap;
+}
+
+.hoso-next-meta {
+  grid-area: meta;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ef-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hoso-next-title {
+  grid-area: title;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--ef-font-text);
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ef-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hoso-next .countdown-block {
+  grid-area: countdown;
+  justify-self: end;
+}
+
+/* 实心黄倒计时数字块（全屏唯一的大黄块；小矩形，直角）。 */
+.countdown-block {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.22rem 0.55rem;
+  background: var(--ef-signal);
+  color: var(--ef-on-signal);
+  white-space: nowrap;
+}
+
+.countdown-caption {
+  font-family: var(--ef-font-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.countdown-digits {
+  font-family: var(--ef-font-ui);
+  font-size: 1.3rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 看板回退句（无未来有正在播出 / 全播完 / 空周）：不渲染下一部按钮。 */
+.hoso-board-fallback {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.hoso-fallback-eyebrow {
+  margin: 0;
+  color: var(--ef-ink-2);
+}
+
+.hoso-fallback-title {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+}
+
+.hoso-fallback-remain {
+  margin: 0;
+  color: var(--ef-ink);
+}
+
+.hoso-remaining {
+  font-weight: 700;
+}
+
+.hoso-fallback-meta {
+  color: var(--ef-ink-2);
+}
+
+.hoso-fallback-sentence {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.7;
+  color: var(--ef-ink);
+}
+
+.hoso-board-progress {
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--ef-rule);
+}
+
+.hoso-board-progress-label {
+  color: var(--ef-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hoso-board-progress > .hoso-board-progress-readout {
+  color: var(--ef-ink-2);
+}
+
+.hoso-board-progress > i {
+  margin-top: 0.15rem;
+}
+
+/* ---------- 七日轨（七天放送） ---------- */
+
+.hoso-rail {
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+.hoso-rail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  margin-bottom: 0.45rem;
+}
+
+.hoso-rail-eyebrow {
+  margin: 0 0 0.05rem;
+  color: var(--ef-ink-2);
+}
+
+.hoso-rail .hoso-rail-h2 {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ef-ink);
+}
+
+.hoso-rail-hint {
+  margin: 0;
+  font-family: var(--ef-font-ui);
+  font-size: 0.75rem;
+  font-stretch: var(--ef-wide);
+  letter-spacing: 0.02em;
+  color: var(--ef-ink-2);
+}
+
+.hoso-rail-hint-short {
+  display: none;
+}
+
+.hoso-rail-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hoso-rail-day {
+  --rail-cut: 10px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 104px;
+  padding: 0.4rem 0.35rem 0.45rem;
+  border: 1px solid var(--ef-rule);
+  background: transparent;
+  color: var(--ef-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--rail-cut)),
+    calc(100% - var(--rail-cut)) 100%,
+    0 100%
+  );
+}
+
+.hoso-rail-day:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+.hoso-rail-day.is-today:not(.is-selected) {
+  box-shadow: inset 0 3px 0 var(--ef-trace);
+}
+
+.hoso-rail-day:not(.is-selected):hover {
+  background: var(--ef-chip);
+}
+
+.hoso-rail-day.is-selected {
+  border-color: var(--ef-ink);
+  background: var(--ef-ink);
+  color: var(--ef-panel);
+  box-shadow: none;
+}
+
+.hoso-rail-day-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.hoso-rail-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 1.05rem;
+  white-space: nowrap;
+}
+
+.hoso-rail-day .hoso-rail-en {
+  font-size: 0.66rem;
+  line-height: 1.4;
+  color: var(--ef-ink-2);
+}
+
+.hoso-rail-day.is-selected .hoso-rail-en {
+  color: var(--ef-panel);
+}
+
+.hoso-rail-short {
+  display: none;
+  font-family: var(--ef-font-text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.hoso-rail-today {
+  display: inline-block;
+  padding: 0 0.3rem;
+  background: var(--ef-signal);
+  color: var(--ef-on-signal);
+  font-family: var(--ef-font-text);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.hoso-rail-today-short {
+  display: none;
+  padding: 0 0.2rem;
+  background: var(--ef-signal);
+  color: var(--ef-on-signal);
+  font-family: var(--ef-font-text);
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.hoso-rail-date {
+  display: block;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  color: var(--ef-ink-2);
+}
+
+.hoso-rail-day.is-selected .hoso-rail-date {
+  color: var(--ef-panel);
+}
+
+.hoso-rail-bar-area {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  margin: 0.05rem 0 0.1rem;
+  border-bottom: 1px solid var(--ef-ink);
+}
+
+.hoso-rail-bar {
+  width: 16px;
+  height: var(--bar, 0%);
+  background: color-mix(in srgb, var(--ef-ink-2) 45%, transparent);
+}
+
+.hoso-rail-day.is-selected .hoso-rail-bar {
+  background: currentColor;
+}
+
+.hoso-rail-count {
+  font-family: var(--ef-font-ui);
+  font-size: 0.82rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hoso-rail-day[data-digits='3'] .hoso-rail-count {
+  font-size: 0.72rem;
+}
+
+.hoso-rail-unit {
+  font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .hoso-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .hoso-board-wrap {
+    justify-self: start;
+    max-width: 34rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .hoso-hero .hoso-hero-h1 {
+    font-size: clamp(3.3rem, 15vw, 4.5rem);
+  }
+
+  .hoso-hero-hollow {
+    font-size: clamp(1.5rem, 6vw, 2.2rem);
+  }
+
+  .hoso-hero-title {
+    padding-bottom: calc(clamp(1.5rem, 6vw, 2.2rem) * 0.7224);
+  }
+
+  .hoso-lede {
+    font-size: 1rem;
+    line-height: 1.75;
+  }
+
+  .hoso-rail {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .hoso-rail-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    margin-bottom: 0.45rem;
+  }
+
+  .hoso-rail-hint-full {
+    display: none;
+  }
+
+  .hoso-rail-hint-short {
+    display: inline;
+  }
+
+  .hoso-rail-days {
+    gap: 3px;
+  }
+
+  .hoso-rail-day {
+    min-height: 88px;
+    padding: 0.35rem 0.05rem 0.4rem;
+  }
+
+  .hoso-rail-day-inner {
+    gap: 0.08rem;
+  }
+
+  .hoso-rail-day .hoso-rail-en,
+  .hoso-rail-day .hoso-rail-today {
+    display: none;
+  }
+
+  .hoso-rail-short {
+    display: inline-block;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .hoso-rail-today-short {
+    display: inline-block;
+    font-size: 9px;
+    line-height: 1.4;
+    padding: 0 0.18rem;
+  }
+
+  .hoso-rail-date {
+    font-size: 10px;
+  }
+
+  .hoso-rail-bar-area {
+    height: 26px;
+    margin: 0.05rem 0 0.1rem;
+  }
+
+  .hoso-rail-bar {
+    width: 12px;
+  }
+
+  .hoso-rail-count {
+    font-size: 12px;
+  }
+
+  .hoso-rail-unit {
+    display: none;
+  }
+
+  .hoso-rail-day[data-digits='3'] .hoso-rail-count {
+    font-size: 11px;
+  }
+
+  .hoso-rail-day.is-today:not(.is-selected) {
+    box-shadow: inset 0 2px 0 var(--ef-trace);
+  }
+}
+
+/* 超窄屏（如 360px）：略收页边距与列间距，保持七日轨每列 ≥44px 触控目标。 */
+@media (max-width: 365px) {
+  .hoso-wrap {
+    padding-inline: 0.75rem;
+  }
+
+  .hoso-rail-days {
+    gap: 2px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hoso-top {
+    padding-top: 0.75rem;
+  }
+
+  .hoso-board {
+    padding: 0.75rem 0.85rem 0.85rem;
+  }
+
+  .hoso-board-no {
+    font-size: 3.5rem;
+  }
+
+  .hoso-board-clock-time {
+    font-size: 1.9rem;
+  }
+
+  /* 窄屏下倒计时块落到标题下方，标题保留整行宽度。 */
+  .hoso-next {
+    grid-template-areas:
+      'eyebrow detail'
+      'meta meta'
+      'title title'
+      'countdown countdown';
+  }
+
+  .hoso-next .countdown-block {
+    justify-self: start;
+    margin-top: 0.25rem;
+  }
+
+  .hoso-next .countdown-digits {
+    font-size: 1.1rem;
+  }
+}
+
+/* 过渡与响应反馈：只在允许动效时启用；减少动效下全部瞬时到终态。 */
+@media (prefers-reduced-motion: no-preference) {
+  .hoso-rail-day {
+    transition:
+      background-color 0.12s linear,
+      color 0.12s linear;
+  }
+
+  .hoso-rail-bar {
+    transition: background-color 0.12s linear;
+  }
+
+  .hoso-next {
+    transition: background-color 0.15s linear;
+  }
+
+  .hoso-next::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 4px;
+    background: var(--ef-trace);
+    transform: scaleY(0);
+    transform-origin: top;
+    transition: transform 0.2s var(--ef-snap);
+  }
+
+  .hoso-next:is(:hover, :focus-visible)::before {
+    transform: none;
+  }
+
+  .hoso-next:active {
+    transform: translateY(1px);
+  }
+}
