@@ -277,8 +277,8 @@ body {
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   align-items: start;
   gap: clamp(2rem, 3.4vw, 3.5rem);
-  padding-top: clamp(0.9rem, 1.7vw, 1.5rem);
-  padding-bottom: clamp(1rem, 1.8vw, 1.5rem);
+  padding-top: 0.6rem;
+  padding-bottom: 0.35rem;
 }
 
 /* Hero */
@@ -1049,5 +1049,1086 @@ body {
 
   .hoso-next:active {
     transform: translateY(1px);
+  }
+}
+
+/* ==========================================================================
+   Task 9：放送列表区 / 搜索 / 类型筛选 / 侧栏 / 页脚
+   结果区两栏 minmax(0,1fr) 21rem（901–1100 缩 18rem；≤900 单列、侧栏在列表之后）。
+   行 hover/focus 的左 4px trace 条与右移只动 transform；.ef-in-come 沿用 kit 的逐行亮起，
+   --i 由 .sched-list 的 nth-child 规则给出并封顶 8，nowMs 每秒变化不会重挂元素或重播。
+   黄色纪律：实心黄倒计时只保留看板那一处；侧栏卡片 .is-ink-countdown 为墨底纸字 + 黄线。
+   ========================================================================== */
+
+/* ---------- 结果区两栏与侧栏骨架 ---------- */
+
+.hoso-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  align-items: start;
+  gap: clamp(2rem, 4vw, 4rem);
+  padding-top: 0.2rem;
+  padding-bottom: clamp(2rem, 4vw, 3.25rem);
+}
+
+.hoso-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.4rem;
+  min-width: 0;
+}
+
+@media (min-width: 901px) {
+  /* 整个侧栏随列表粘住（两个面板都留在视口内，#data 不会滑到 #next 下面重叠）；
+     #next 同时保留 sticky top 84px 的语义声明。 */
+  .hoso-aside {
+    position: sticky;
+    top: 84px;
+  }
+
+  .hoso-aside #next {
+    position: sticky;
+    top: 84px;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+  .hoso-results {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    gap: clamp(1.5rem, 3vw, 2rem);
+  }
+}
+
+@media (max-width: 900px) {
+  .hoso-results {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .hoso-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 721px) and (max-width: 900px) {
+  .hoso-aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 1.5rem;
+  }
+}
+
+/* ---------- 放送列表区：标题 + 搜索 + 类型筛选 ---------- */
+
+.hoso-schedule {
+  min-width: 0;
+}
+
+.hoso-sched-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  align-items: end;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.hoso-sched-titles {
+  min-width: 0;
+}
+
+.hoso-sched-eyebrow {
+  margin: 0 0 0.05rem;
+  color: var(--ef-ink-2);
+}
+
+.hoso-sched-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.75rem;
+}
+
+.hoso-schedule .hoso-sched-h2 {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--ef-ink);
+}
+
+.hoso-schedule .hoso-sched-h2:focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: 2px;
+}
+
+.hoso-sched-count {
+  color: var(--ef-ink);
+  font-weight: 700;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hoso-sched-sub {
+  margin: 0.15rem 0 0;
+  font-family: var(--ef-font-ui);
+  font-size: 0.78rem;
+  font-stretch: var(--ef-wide);
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  color: var(--ef-ink-2);
+}
+
+.hoso-sched-search {
+  min-width: 0;
+}
+
+/* 搜索框：沿用 kit .ef-search（// 前缀、白底细框、聚焦下边 2px trace 线），
+   input 字号 ≥16px；隐藏 WebKit 原生清除叉，只留 44px “清除”切角文字按钮。 */
+.hoso-search {
+  padding: 0 0.3rem 0 0.75rem;
+  min-height: 46px;
+}
+
+.hoso-search input {
+  min-height: 44px;
+  padding: 0.35rem 0;
+  font-size: 1rem;
+}
+
+.hoso-search input::-webkit-search-cancel-button,
+.hoso-search input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.hoso-search input::placeholder {
+  color: var(--ef-ink-2);
+  opacity: 1;
+}
+
+.hoso-search .hoso-clear {
+  flex: none;
+  justify-content: center;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 1.55rem 0 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* 类型筛选：桌面 chip 高 36、gap 6；触控 / ≤720 高 44、gap 8；可换行不横向滚动。 */
+.hoso-genres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0.5rem;
+}
+
+.hoso-genres .ef-chip.hoso-genre {
+  height: 36px;
+  gap: 0.4em;
+  padding: 0 calc(0.55rem + var(--ef-cut)) 0 0.65rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.hoso-genres .ef-chip.hoso-genre:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hoso-genres .ef-chip.hoso-genre:disabled:hover {
+  --fill: var(--ef-chip);
+  color: var(--ef-ink);
+}
+
+.hoso-genres .ef-chip.hoso-genre:disabled:hover .n {
+  color: var(--ef-ink-2);
+}
+
+.hoso-genres .hoso-genre-more {
+  justify-content: center;
+  height: 36px;
+  padding: 0 1.35rem 0 0.65rem;
+  font-family: var(--ef-font-ui);
+  font-size: 0.75rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ef-ink);
+}
+
+@media (max-width: 720px) {
+  .hoso-sched-head {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .hoso-sched-search {
+    width: 100%;
+  }
+
+  .hoso-genres {
+    gap: 8px;
+  }
+
+  .hoso-genres .ef-chip.hoso-genre,
+  .hoso-genres .hoso-genre-more {
+    height: 44px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .hoso-genres .ef-chip.hoso-genre,
+  .hoso-genres .hoso-genre-more {
+    height: 44px;
+  }
+}
+
+/* ---------- 列表表头与放送行 ---------- */
+
+.sched-cols {
+  display: grid;
+  grid-template-columns: 5.5rem 2.75rem minmax(0, 1fr) auto;
+  grid-template-areas: 'time cover body side';
+  gap: 0 1rem;
+  padding: 0.2rem 0.65rem 0.2rem 0.5rem;
+  border-top: 1px solid var(--ef-ink);
+  border-bottom: 1px solid var(--ef-ink);
+  font-family: var(--ef-font-ui);
+  font-size: 0.625rem;
+  font-stretch: var(--ef-wider);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  color: var(--ef-ink-2);
+}
+
+.sched-col-time {
+  grid-area: time;
+}
+
+.sched-col-body {
+  grid-area: body;
+}
+
+.sched-col-side {
+  grid-area: side;
+  justify-self: end;
+  text-align: right;
+}
+
+.sched-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sched-item {
+  border-bottom: 1px solid var(--ef-rule);
+}
+
+/* --i 封顶 8：前 9 行依次 0..8，其后都为 8（38ms 一行，逐行亮起）。 */
+.sched-list > .sched-item {
+  --i: 8;
+}
+
+.sched-list > .sched-item:nth-child(1) {
+  --i: 0;
+}
+
+.sched-list > .sched-item:nth-child(2) {
+  --i: 1;
+}
+
+.sched-list > .sched-item:nth-child(3) {
+  --i: 2;
+}
+
+.sched-list > .sched-item:nth-child(4) {
+  --i: 3;
+}
+
+.sched-list > .sched-item:nth-child(5) {
+  --i: 4;
+}
+
+.sched-list > .sched-item:nth-child(6) {
+  --i: 5;
+}
+
+.sched-list > .sched-item:nth-child(7) {
+  --i: 6;
+}
+
+.sched-list > .sched-item:nth-child(8) {
+  --i: 7;
+}
+
+.sched-list > .sched-item:nth-child(n + 9) {
+  --i: 8;
+}
+
+/* 整行可点按钮：铺满 li，内部不进任何按钮/链接。 */
+.sched-row {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ef-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sched-list .sched-row:focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: -3px;
+}
+
+.sched-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: var(--ef-trace);
+  transform: scaleY(0);
+  transform-origin: top;
+  pointer-events: none;
+}
+
+.sched-row-inner {
+  display: grid;
+  grid-template-columns: 5.5rem 2.75rem minmax(0, 1fr) auto;
+  grid-template-areas: 'time cover body side';
+  align-items: center;
+  gap: 0.9rem 1rem;
+  min-height: 84px;
+  padding: 0.7rem 0.65rem 0.7rem 0.5rem;
+}
+
+.sched-row:is(:hover, :focus-visible, :active)::before {
+  transform: none;
+}
+
+.sched-row:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ef-chip) 45%, transparent);
+}
+
+.sched-row:is(:hover, :focus-visible) .sched-row-inner {
+  transform: translateX(6px);
+}
+
+.sched-row:active .sched-row-inner {
+  transform: translate(6px, 1px);
+}
+
+.sched-time {
+  grid-area: time;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.sched-time time {
+  font-family: var(--ef-font-ui);
+  font-size: 1.375rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink);
+}
+
+.sched-episode {
+  font-family: var(--ef-font-ui);
+  font-size: 0.6875rem;
+  font-stretch: var(--ef-wider);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--ef-ink-2);
+}
+
+.sched-cover {
+  grid-area: cover;
+  display: block;
+  width: 44px;
+  height: 62px;
+  line-height: 0;
+}
+
+/* 封面（列表 44×62 / 移动 36×50；详情 .is-detail 为 2:3 满宽）。 */
+.hoso-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--ef-chip);
+}
+
+.hoso-cover.is-detail {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+
+.hoso-cover-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ef-panel);
+  background-image: var(--ef-hatch);
+  color: var(--ef-ink-2);
+  font-family: var(--ef-font-ui);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.hoso-cover-mark {
+  position: relative;
+  z-index: 1;
+}
+
+.sched-body {
+  grid-area: body;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.sched-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: var(--ef-font-text);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.sched-native {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--ef-font-text);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ef-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sched-body .sched-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ef-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.sched-meta-part {
+  white-space: nowrap;
+}
+
+.sched-meta-sep {
+  white-space: pre;
+}
+
+.sched-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.22rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.sched-wait {
+  font-family: var(--ef-font-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  color: var(--ef-ink-2);
+}
+
+.sched-count {
+  font-family: var(--ef-font-ui);
+  font-size: 0.9375rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink);
+  white-space: nowrap;
+}
+
+.sched-side .ef-state.is-draft {
+  color: var(--ef-ink-2);
+}
+
+@media (max-width: 720px) {
+  .sched-cols {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .sched-row-inner {
+    grid-template-columns: 3.4rem 2.35rem minmax(0, 1fr);
+    grid-template-areas:
+      'time cover body'
+      'time side side';
+    align-items: start;
+    gap: 0.5rem 0.65rem;
+    min-height: 0;
+    padding: 0.75rem 0.5rem 0.75rem 0.4rem;
+  }
+
+  .sched-time {
+    align-self: start;
+    padding-top: 0.1rem;
+  }
+
+  .sched-time time {
+    font-size: 1.0625rem;
+  }
+
+  .sched-episode {
+    font-size: 0.625rem;
+    letter-spacing: 0.02em;
+  }
+
+  .sched-cover {
+    width: 36px;
+    height: 50px;
+  }
+
+  .sched-title {
+    font-size: 1rem;
+  }
+
+  .sched-native {
+    font-size: 0.78rem;
+  }
+
+  .sched-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.3rem 0.55rem;
+  }
+
+  .sched-count {
+    font-size: 0.875rem;
+  }
+}
+
+/* ---------- 侧栏：接下来播出 / 更新记录 ---------- */
+
+.hoso-next-panel,
+.hoso-data-panel {
+  min-width: 0;
+}
+
+.hoso-side-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--ef-ink);
+}
+
+.hoso-side-titles {
+  min-width: 0;
+}
+
+.hoso-side-eyebrow {
+  margin: 0 0 0.05rem;
+  color: var(--ef-ink-2);
+}
+
+.hoso-aside .hoso-side-h2 {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ef-ink);
+}
+
+.hoso-side-count {
+  margin: 0;
+  color: var(--ef-ink-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 下一部卡片：可点 → 右下切角；白板直角底改切角；墨底样式只换底/字与黄线，不换形状。 */
+.hoso-next-card {
+  --ncut: 10px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  margin: 0 0 0.35rem;
+  padding: 0.55rem calc(0.8rem + var(--ncut)) calc(0.55rem + var(--ncut)) 0.8rem;
+  border: 1px solid var(--ef-rule);
+  background: var(--ef-panel);
+  color: var(--ef-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--ncut)),
+    calc(100% - var(--ncut)) 100%,
+    0 100%
+  );
+}
+
+.hoso-next-card:focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: -4px;
+}
+
+.hoso-next-card:not(.is-ink-countdown):is(:hover, :focus-visible) {
+  background: var(--ef-chip);
+}
+
+.hoso-next-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 0.5rem;
+  min-width: 0;
+}
+
+.hoso-next-card-label {
+  font-family: var(--ef-font-text);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ef-ink);
+  white-space: nowrap;
+}
+
+.hoso-next-card-meta {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--ef-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hoso-next-card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: var(--ef-font-text);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.hoso-next-card-foot {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 0.15rem;
+}
+
+/* 看板同时渲染下一部时：卡片墨底纸字 + 左侧黄线引导；倒计时数字块墨底黄线（浅色下黄字压墨底 15.8:1），
+   不再是第二块实心黄。 */
+.hoso-next-card.is-ink-countdown {
+  border-color: var(--ef-ink);
+  border-left: 4px solid var(--ef-signal);
+  background: var(--ef-ink);
+  color: var(--ef-panel);
+}
+
+.hoso-next-card.is-ink-countdown:focus-visible {
+  outline-color: var(--ef-panel);
+}
+
+.hoso-next-card.is-ink-countdown .hoso-next-card-label {
+  color: var(--ef-panel);
+}
+
+.hoso-next-card.is-ink-countdown .hoso-next-card-meta {
+  color: var(--ef-panel);
+  opacity: 0.82;
+}
+
+.hoso-next-card.is-ink-countdown .countdown-block {
+  padding: 0.1rem 0.45rem 0.08rem;
+  border-bottom: 2px solid var(--ef-signal);
+  background: var(--ef-ink);
+  color: var(--ef-panel);
+}
+
+.hoso-next-card.is-ink-countdown .countdown-digits {
+  color: var(--ef-signal);
+  font-size: 1.15rem;
+}
+
+:root[data-theme='dark'] .hoso-next-card.is-ink-countdown .countdown-digits {
+  color: var(--ef-panel);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .hoso-next-card.is-ink-countdown .countdown-digits {
+    color: var(--ef-panel);
+  }
+}
+
+/* 后续行：1px 细线、hover 左 trace + 右移 4px、整行 ≥44px。 */
+.hoso-next-more {
+  margin: 0.1rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ef-rule);
+}
+
+.hoso-next-more > li {
+  border-bottom: 1px solid var(--ef-rule);
+}
+
+.next-row {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ef-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.next-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: var(--ef-trace);
+  transform: scaleY(0);
+  transform-origin: top;
+  pointer-events: none;
+}
+
+.next-row-inner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.45rem 0.1rem 0.45rem 0.55rem;
+}
+
+.next-row:is(:hover, :focus-visible, :active)::before {
+  transform: none;
+}
+
+.next-row:is(:hover, :focus-visible) .next-row-inner {
+  transform: translateX(4px);
+}
+
+.next-row:focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: -2px;
+}
+
+.next-row-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.next-row-when time {
+  font-family: var(--ef-font-ui);
+  font-size: 0.82rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink);
+}
+
+.next-row-day {
+  font-family: var(--ef-font-ui);
+  font-size: 0.62rem;
+  font-stretch: var(--ef-wide);
+  letter-spacing: 0.02em;
+  color: var(--ef-ink-2);
+}
+
+.next-row-title {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--ef-font-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next-row-count {
+  font-family: var(--ef-font-ui);
+  font-size: 0.74rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink-2);
+  white-space: nowrap;
+}
+
+.hoso-side-sentence {
+  margin: 0;
+  padding: 0.45rem 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.7;
+  color: var(--ef-ink);
+}
+
+/* 更新记录：标签墨-2；值 Saira 等宽数字；行间 1px 细线；无按钮无 KPI。 */
+.hoso-data-list {
+  margin: 0;
+  border-top: 1px solid var(--ef-rule);
+}
+
+.hoso-data-row {
+  display: grid;
+  grid-template-columns: 6.4rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  padding: 0.45rem 0.1rem;
+  border-bottom: 1px solid var(--ef-rule);
+}
+
+.hoso-data-row dt {
+  font-family: var(--ef-font-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ef-ink-2);
+  white-space: nowrap;
+}
+
+.hoso-data-row dd {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--ef-font-ui);
+  font-size: 0.8rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 页脚 ---------- */
+
+.hoso-footer {
+  border-top: 1px solid var(--ef-ink);
+  padding: 1.25rem 0 1.5rem;
+}
+
+.hoso-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.45fr) minmax(0, 1.05fr);
+  gap: 1rem clamp(1.25rem, 3vw, 3rem);
+}
+
+.hoso-footer-col {
+  min-width: 0;
+}
+
+.hoso-footer-col p {
+  margin: 0 0 0.35rem;
+  font-family: var(--ef-font-text);
+  font-size: 0.8125rem;
+  line-height: 1.75;
+  color: var(--ef-ink-2);
+}
+
+.hoso-footer-col .hoso-footer-eyebrow {
+  margin-bottom: 0.15rem;
+  color: var(--ef-ink-2);
+  line-height: 1.4;
+}
+
+.hoso-footer-col .hoso-footer-name {
+  margin: 0 0 0.3rem;
+  font-family: var(--ef-font-text);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ef-ink);
+}
+
+.hoso-footer-col .hoso-footer-title {
+  margin: 0 0 0.25rem;
+  font-family: var(--ef-font-text);
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--ef-ink);
+}
+
+/* 正文链接：墨字压黄色下划块；深色主题改为细黄线（不吞浅色字）。 */
+.hoso-footer a {
+  color: var(--ef-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ef-signal);
+  text-decoration-thickness: 0.36em;
+  text-underline-offset: -0.14em;
+  text-decoration-skip-ink: none;
+}
+
+.hoso-footer a:is(:hover, :focus-visible) {
+  text-decoration-thickness: 1.15em;
+  color: var(--ef-on-signal);
+  text-decoration-skip-ink: none;
+}
+
+:root[data-theme='dark'] .hoso-footer a {
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+
+:root[data-theme='dark'] .hoso-footer a:is(:hover, :focus-visible) {
+  color: var(--ef-ink);
+  text-decoration-thickness: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .hoso-footer a {
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.22em;
+  }
+
+  :root:not([data-theme]) .hoso-footer a:is(:hover, :focus-visible) {
+    color: var(--ef-ink);
+    text-decoration-thickness: 2px;
+  }
+}
+
+.hoso-footer-disclaimer {
+  margin: 1rem 0 0;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--ef-rule);
+  font-family: var(--ef-font-text);
+  font-size: 0.75rem;
+  line-height: 1.7;
+  color: var(--ef-ink-2);
+}
+
+@media (max-width: 720px) {
+  .hoso-footer {
+    padding: 1rem 0 1.25rem;
+  }
+
+  .hoso-footer-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+}
+
+/* ---------- 回应反馈（只在允许动效时启用；减少动效下状态瞬时到位） ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .sched-row::before {
+    transition: transform 0.2s var(--ef-snap);
+  }
+
+  .sched-row-inner {
+    transition: transform 0.25s var(--ef-snap);
+  }
+
+  .sched-row {
+    transition: background-color 0.15s linear;
+  }
+
+  .sched-row:active .sched-row-inner {
+    transition-duration: 0.1s;
+  }
+
+  .next-row::before {
+    transition: transform 0.2s var(--ef-snap);
+  }
+
+  .next-row-inner {
+    transition: transform 0.2s var(--ef-snap);
+  }
+
+  .hoso-next-card {
+    transition: background-color 0.15s linear;
+  }
+
+  .next-row:active .next-row-inner {
+    transform: translate(4px, 1px);
+  }
+
+  .hoso-next-card:active {
+    translate: 0 1px;
   }
 }
