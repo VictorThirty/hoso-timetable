@@ -363,19 +363,68 @@ test('跨进程锁：wx 互斥；同 runId 才可释放；>120s 或死 pid 可�
   assert.equal(fs.existsSync(storage.paths.lock), false);
 });
 
-test('锁文件损坏/不可解析时视为陈旧锁并抢占', async (t) => {
+test('锁文件损坏/不可解析且 mtime 超过宽限期时视为陈旧锁并抢占', async (t) => {
   const dataDir = makeTempDataDir(t, 'hoso-lock-');
   const storage = createStorage({ dataDir, now: () => T0 });
   await storage.ensureDirs();
   fs.writeFileSync(storage.paths.lock, 'garbage', 'utf8');
+  // 宽限期（2s）之前不得抢占；把 mtime 推到宽限期之外模拟崩溃残留
+  const expired = new Date(Date.now() - 5000);
+  fs.utimesSync(storage.paths.lock, expired, expired);
   assert.equal(storage.readLock(), null);
 
   const startedAt = Date.now();
   const lock = await storage.acquireLock({ runId: 'run-g', nowMs: T0 });
-  assert.ok(Date.now() - startedAt < 1000, '损坏的锁应立即被抢占');
+  assert.ok(Date.now() - startedAt < 1000, '超过宽限期的损坏锁应被立即抢占');
   assert.equal(storage.readLock().runId, 'run-g');
   await lock.release();
   assert.equal(storage.readLock(), null);
+});
+
+test('空/半写锁在 2s 宽限期内不得抢占（open→write 窗口防误删活锁）；mtime 过期后才可抢占', async (t) => {
+  const dataDir = makeTempDataDir(t, 'hoso-lock-');
+  const storage = createStorage({ dataDir, now: () => T0 });
+  await storage.ensureDirs();
+
+  // 1) 模拟另一进程刚 open('wx') 尚未 write：空文件、mtime 新鲜 → 不得抢占，等待至超时 lock_busy
+  fs.writeFileSync(storage.paths.lock, '', 'utf8');
+  const freshStart = Date.now();
+  await assert.rejects(storage.acquireLock({ runId: 'run-wait', nowMs: T0, waitMs: 320 }), (err) => {
+    assert.ok(err instanceof RefreshError);
+    assert.equal(err.code, 'lock_busy');
+    return true;
+  });
+  const waitedMs = Date.now() - freshStart;
+  assert.ok(waitedMs >= 280, `应等待到 waitMs 超时而不是立即抢占，实际 ${waitedMs}ms`);
+  assert.equal(fs.existsSync(storage.paths.lock), true, '不得删除宽限期内的空锁');
+  assert.equal(fs.readFileSync(storage.paths.lock, 'utf8'), '', '活锁内容保持原样（未被误删/改写）');
+
+  // 2) 半写 JSON（mtime 新鲜）同样不得抢占
+  fs.writeFileSync(storage.paths.lock, '{"pid":12', 'utf8');
+  await assert.rejects(
+    storage.acquireLock({ runId: 'run-wait-2', nowMs: T0, waitMs: 160 }),
+    (err) => err instanceof RefreshError && err.code === 'lock_busy',
+  );
+  assert.equal(fs.readFileSync(storage.paths.lock, 'utf8'), '{"pid":12', '半写锁不得被误删');
+
+  // 3) 空锁 mtime 超过宽限期（2s）→ 视为崩溃残留，可立即抢占
+  const expired = new Date(Date.now() - 3000);
+  fs.writeFileSync(storage.paths.lock, '', 'utf8');
+  fs.utimesSync(storage.paths.lock, expired, expired);
+  const preemptStart = Date.now();
+  const lock = await storage.acquireLock({ runId: 'run-take', nowMs: T0 });
+  assert.ok(Date.now() - preemptStart < 1000, '宽限期外的空锁应立即抢占');
+  assert.equal(storage.readLock().runId, 'run-take');
+  await lock.release();
+  assert.equal(fs.existsSync(storage.paths.lock), false);
+
+  // 4) 半写 JSON 且 mtime 过期 → 同样可抢占
+  fs.writeFileSync(storage.paths.lock, '{"pid":12', 'utf8');
+  fs.utimesSync(storage.paths.lock, expired, expired);
+  const lock2 = await storage.acquireLock({ runId: 'run-take-2', nowMs: T0, waitMs: 160 });
+  assert.equal(storage.readLock().runId, 'run-take-2');
+  await lock2.release();
+  assert.equal(fs.existsSync(storage.paths.lock), false);
 });
 
 test('cleanStaleTemps 只清理 data/cache 中超过 10 分钟的 *.tmp-*，新 tmp 与非 tmp 保留', async (t) => {

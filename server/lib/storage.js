@@ -6,9 +6,10 @@
  *   任何失败把 schedule.json 改名为 schedule.corrupt-<北京时间 yyyyMMdd-HHmmss>.json 并返回
  *   {state:'corrupt', reason, quarantined}；不改名失败也仍返回 corrupt（quarantined:null，原文件保留）。
  * - saveSchedule/saveStatus：经 atomicWriteFile 原子写（临时文件 → fsync → rename），失败抛 cache_io 且保留旧文件。
- * - 跨进程锁：refresh.lock 以 `wx` 互斥创建，内容 {pid, createdAt, runId}；超过 120 秒、pid 不存活或内容损坏
- *   视为陈旧可抢占；等待者每 100ms 轮询，超时（默认 2s）抛 RefreshError('lock_busy')；
- *   释放前重读锁，仅当 runId 相同才删除。
+ * - 跨进程锁：refresh.lock 以 `wx` 互斥创建，内容 {pid, createdAt, runId}；超过 120 秒、pid 不存活可抢占；
+ *   空/半写/不可解析的锁（open('wx') 与 writeFile 之间存在空文件窗口）只有 mtime 超过 2 秒宽限期才可抢占；
+ *   等待者每 100ms 轮询，超时（默认 2s）抛 RefreshError('lock_busy')；
+ *   释放前重读锁，仅当 runId 相同才删除；抢占前重读确认锁未被替换。
  * - cleanStaleTemps：清理 data/ 与 cache/ 下名称含 `.tmp-` 且 mtime 超过 maxAgeMs（默认 10 分钟）的残留临时文件。
  *
  * 可选依赖 fsImpl / retryDelays / sleepImpl 仅用于离线单测注入（默认真实文件系统）。
@@ -25,6 +26,9 @@ import { assertScheduleInvariants, validateScheduleDoc } from './schema.js';
 const LOCK_STALE_MS = 120_000;
 const LOCK_POLL_MS = 100;
 const LOCK_DEFAULT_WAIT_MS = 2_000;
+// 空/半写/不可解析的锁文件宽限期：tryCreateLock 先 open('wx') 再 writeFile，该窗口内锁文件为空，
+// 其他进程不得据此立即抢占；仅当锁文件 mtime（真实墙钟）超过该宽限期才视为崩溃残留。
+const INVALID_LOCK_GRACE_MS = 2_000;
 const CLEAN_MAX_AGE_MS = 600_000;
 const TMP_MARKER = '.tmp-';
 
@@ -318,16 +322,32 @@ export function createStorage({
   // 跨进程锁
   // ---------------------------------------------------------------------------
 
-  /** 同步读取锁：{state:'missing'} | {state:'invalid'} | {state:'ok', lock}。 */
+  /**
+   * 同步读取锁。
+   * - {state:'missing'}：锁文件不存在；
+   * - {state:'invalid', mtimeMs, raw}：内容为空/半写/不可解析（保留 mtime 与原文，供宽限期判定与抢占前比对）；
+   * - {state:'ok', lock}：完整合法的锁记录。
+   */
   function readLockState() {
+    let stat;
+    try {
+      stat = fs.statSync(lockPath);
+    } catch (error) {
+      return error?.code === 'ENOENT'
+        ? { state: 'missing' }
+        : { state: 'invalid', mtimeMs: Number.NaN, raw: null };
+    }
     let raw;
     try {
       raw = fs.readFileSync(lockPath, 'utf8');
     } catch (error) {
-      return error?.code === 'ENOENT' ? { state: 'missing' } : { state: 'invalid' };
+      return error?.code === 'ENOENT'
+        ? { state: 'missing' }
+        : { state: 'invalid', mtimeMs: stat.mtimeMs, raw: null };
     }
     const lock = parseLockText(raw);
-    return lock ? { state: 'ok', lock } : { state: 'invalid' };
+    if (lock) return { state: 'ok', lock };
+    return { state: 'invalid', mtimeMs: stat.mtimeMs, raw };
   }
 
   /** 读取当前锁（缺失或不可解析返回 null）。同步调用。 */
@@ -336,8 +356,18 @@ export function createStorage({
     return state.state === 'ok' ? state.lock : null;
   }
 
+  /**
+   * 陈旧判定：
+   * - 合法锁：createdAt 不可解析、超过 120 秒、或 pid 不存活（ESRCH）→ 陈旧（行为不变）；
+   * - 空/半写/不可解析的锁：不得立即抢占（tryCreateLock 先 open('wx') 再 writeFile，期间文件为空）。
+   *   仅当锁文件 mtime 超过宽限期 INVALID_LOCK_GRACE_MS（用真实墙钟比较）才视为创建者崩溃的残留锁；
+   *   mtime 不可得时保守地不抢占。
+   */
   function isLockStale(state, currentNowMs) {
-    if (state.state === 'invalid') return true; // 内容损坏的锁无法信任，视为陈旧
+    if (state.state === 'invalid') {
+      if (!Number.isFinite(state.mtimeMs)) return false;
+      return Date.now() - state.mtimeMs > INVALID_LOCK_GRACE_MS;
+    }
     if (state.state !== 'ok') return false;
     const { lock } = state;
     const createdAtMs = Date.parse(lock.createdAt);
@@ -421,16 +451,19 @@ export function createStorage({
       if (observed.state === 'missing') continue; // 锁刚被释放，立即重试
 
       if (isLockStale(observed, currentNow())) {
-        // 抢占前再读一次，确认判定期间锁未被其他进程替换
+        // 抢占前再读一次：确认判定期间锁未被其他进程替换，且复查结果仍为陈旧
         const recheck = readLockState();
-        const unchanged =
-          (recheck.state === 'invalid' && observed.state === 'invalid') ||
-          (recheck.state === 'ok' &&
-            observed.state === 'ok' &&
-            recheck.lock.runId === observed.lock.runId &&
-            recheck.lock.createdAt === observed.lock.createdAt &&
-            recheck.lock.pid === observed.lock.pid);
-        if (!unchanged) continue;
+        if (recheck.state === 'missing') continue;
+        const sameLock =
+          observed.state === 'ok' && recheck.state === 'ok'
+            ? recheck.lock.runId === observed.lock.runId &&
+              recheck.lock.createdAt === observed.lock.createdAt &&
+              recheck.lock.pid === observed.lock.pid
+            : observed.state === 'invalid' &&
+              recheck.state === 'invalid' &&
+              recheck.mtimeMs === observed.mtimeMs &&
+              recheck.raw === observed.raw;
+        if (!sameLock || !isLockStale(recheck, currentNow())) continue;
         try {
           await fsApi.unlink(lockPath);
         } catch (error) {
