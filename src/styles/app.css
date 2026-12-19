@@ -1,0 +1,44 @@
+@import '@fontsource-variable/saira/standard.css';
+@import '@fontsource-variable/noto-sans-sc/wght.css';
+@import '../vendor/endfield/endfield.css';
+
+/*
+ * 放送表前端基座样式（Task 7）。
+ * 变体：标准（yellow / neutral / standard / contours / standard / full），只在 index.html 的 <html> 上设置。
+ * 组件布局样式由后续任务在本文件末尾追加；本段只固定全局布局与形状纪律。
+ */
+
+html {
+  scrollbar-gutter: stable;
+  scroll-padding-top: 76px;
+}
+
+@media (max-width: 720px) {
+  html {
+    scroll-padding-top: 68px;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+:target,
+#schedule-title {
+  scroll-margin-top: 76px;
+}
+
+@media (max-width: 720px) {
+  :target,
+  #schedule-title {
+    scroll-margin-top: 68px;
+  }
+}
+
+/* 形状纪律：全局直角，不用圆角；盒模型统一 border-box。 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-radius: 0;
+}
