@@ -1815,19 +1815,15 @@ body {
   color: var(--ef-panel);
 }
 
+/* 数字块正文用纸色（浅色主题 = 白字压墨底，深色主题 = 墨字压纸底），两套主题一致；
+   黄色只做底部 2px 线与卡片左侧 4px 引导条，不做文字颜色。 */
 .hoso-next-card.is-ink-countdown .countdown-digits {
-  color: var(--ef-signal);
+  color: var(--ef-panel);
   font-size: 1.15rem;
 }
 
-:root[data-theme='dark'] .hoso-next-card.is-ink-countdown .countdown-digits {
-  color: var(--ef-panel);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .hoso-next-card.is-ink-countdown .countdown-digits {
-    color: var(--ef-panel);
-  }
+.hoso-next-card.is-ink-countdown .countdown-caption {
+  color: inherit;
 }
 
 /* 后续行：1px 细线、hover 左 trace + 右移 4px、整行 ≥44px。 */

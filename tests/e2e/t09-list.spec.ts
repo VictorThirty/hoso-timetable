@@ -656,6 +656,62 @@ test('[T09-SIDEBAR] 接下来播出最多 5 项且只有一处实心黄倒计时
   expect(yellowBlocks).toHaveLength(1);
   expect(yellowBlocks[0].inBoard).toBe(true);
 
+  // 墨底纸字 + 黄线：浅色主题数字用纸色（白），绝不是黄字；侧栏内部没有任何实心黄底块
+  const sideDigits = sideCountdown.locator('.countdown-digits');
+  const lightDigitsColor = await sideDigits.evaluate((el) => getComputedStyle(el).color);
+  expect(lightDigitsColor).not.toBe('rgb(255, 250, 0)');
+  expect(lightDigitsColor).toBe('rgb(255, 255, 255)');
+  await expect(card.locator('.hoso-next-card-label')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(card).toHaveCSS('border-left-color', 'rgb(255, 250, 0)');
+  const sideBlockStyleLight = await sideCountdown.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, border: cs.borderBottomColor };
+  });
+  expect(sideBlockStyleLight.bg).toBe('rgb(22, 22, 22)');
+  expect(sideBlockStyleLight.border).toBe('rgb(255, 250, 0)');
+  const asideYellowLight = await aside.evaluate((el) =>
+    Array.from(el.querySelectorAll('*')).filter(
+      (node) => getComputedStyle(node).backgroundColor === 'rgb(255, 250, 0)',
+    ).length,
+  );
+  expect(asideYellowLight).toBe(0);
+
+  // 深色主题：卡片仍为“墨底纸字”（token 反相：墨 #ededed 底 / 纸 #222 字），数字不是黄色；
+  // 全页实心黄倒计时仍只有看板那一处，侧栏没有实心黄底块。
+  await page.locator('header').getByRole('button', { name: '切换为深色主题' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(card).toHaveCSS('background-color', 'rgb(237, 237, 237)');
+  await expect(card).toHaveCSS('color', 'rgb(34, 34, 34)');
+  const darkDigitsColor = await sideDigits.evaluate((el) => getComputedStyle(el).color);
+  expect(darkDigitsColor).not.toBe('rgb(255, 250, 0)');
+  expect(darkDigitsColor).toBe('rgb(34, 34, 34)');
+  const sideBlockStyleDark = await sideCountdown.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, border: cs.borderBottomColor, color: cs.color };
+  });
+  expect(sideBlockStyleDark.bg).toBe('rgb(237, 237, 237)');
+  expect(sideBlockStyleDark.bg).not.toBe('rgb(255, 250, 0)');
+  expect(sideBlockStyleDark.color).toBe('rgb(34, 34, 34)');
+  expect(sideBlockStyleDark.border).toBe('rgb(255, 250, 0)');
+  const darkCountdownBlocks = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.countdown-block')).map((el) => ({
+      inBoard: Boolean(el.closest('.hoso-board')),
+      bg: getComputedStyle(el).backgroundColor,
+    })),
+  );
+  expect(darkCountdownBlocks).toHaveLength(2);
+  const darkYellowBlocks = darkCountdownBlocks.filter((entry) => entry.bg === 'rgb(255, 250, 0)');
+  expect(darkYellowBlocks).toHaveLength(1);
+  expect(darkYellowBlocks[0].inBoard).toBe(true);
+  const asideYellowDark = await aside.evaluate((el) =>
+    Array.from(el.querySelectorAll('*')).filter(
+      (node) => getComputedStyle(node).backgroundColor === 'rgb(255, 250, 0)',
+    ).length,
+  );
+  expect(asideYellowDark).toBe(0);
+  await page.locator('header').getByRole('button', { name: '切换为浅色主题' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
   // 后续最多 4 条：下一部 + 后续 4 = 共 5 个可点条目
   const moreRows = nextSection.locator('.next-row');
   await expect(moreRows).toHaveCount(4);
