@@ -17,7 +17,7 @@
     "start": "node server/index.js",
     "refresh": "node server/cli-refresh.js",
     "doctor": "node server/cli-doctor.js",
-    "test": "node --test",
+    "test": "node --test \"server/__tests__/*.test.js\"",
     "test:e2e": "npm run build && playwright test",
     "test:live": "node tests/live/live-smoke.mjs",
     "verify": "npm run typecheck && npm test && npm run build",
