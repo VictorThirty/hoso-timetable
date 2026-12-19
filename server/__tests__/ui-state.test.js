@@ -18,6 +18,8 @@ import {
   deriveScope,
   applyNewData,
   applyMidnight,
+  getEmptyState,
+  getGlobalNotice,
 } from '../../shared/ui-state.js';
 import { makeScheduleDoc } from '../../test/fixtures/schedule-fixtures.js';
 
@@ -209,4 +211,286 @@ test('applyNewData：同周保留 day/query/genre（类型不存在则全部）�
   // 纯函数：不改输入
   assert.deepEqual(selectDay(base, 3, 6).day, 3);
   assert.equal(base.day, 6);
+});
+
+test('applyNewData：类型合法性只看调用方传入的 items 范围（按日 baseScope / 全周）', () => {
+  const base = createUiState(4);
+  // 周四（day=4）没有“机甲”，但全周（周六）有“机甲”
+  const wedScopeItems = deriveScope(items, base).baseScope;
+  assert.ok(wedScopeItems.length > 0 && wedScopeItems.every((item) => !item.genres.includes('机甲')));
+  assert.ok(items.some((item) => item.genres.includes('机甲')));
+
+  // 传入周四 baseScope：机甲在该范围不存在 → 重置为“全部”
+  const narrowed = applyNewData(
+    { ...base, followToday: false, genre: '机甲' },
+    { items: wedScopeItems, weekChanged: false, todayWeekday: 4 },
+  );
+  assert.equal(narrowed.genre, '全部');
+  assert.equal(narrowed.day, 4);
+
+  // 传入全周 items：机甲存在 → 保留（调用方负责传入正确范围）
+  const kept = applyNewData(
+    { ...base, followToday: false, genre: '机甲' },
+    { items, weekChanged: false, todayWeekday: 4 },
+  );
+  assert.equal(kept.genre, '机甲');
+
+  // 搜索模式：传入全周命中集；命中集里没有该类型 → 重置为全部，其余搜索状态保留
+  const searching = selectGenre(submitQuery(base, '药屋', items), '机甲', items);
+  assert.equal(deriveScope(items, searching).displayed.length, 0);
+  const searchScope = deriveScope(items, searching).baseScope;
+  assert.equal(searchScope.length, 3);
+  const afterSearch = applyNewData(searching, { items: searchScope, weekChanged: false, todayWeekday: 3 });
+  assert.deepEqual(
+    [afterSearch.submittedQuery, afterSearch.genre, afterSearch.day],
+    ['药屋', '全部', 3],
+  );
+});
+
+const emptyToday = makeScheduleDoc({ name: 'empty-today' });
+const emptyWeek = makeScheduleDoc({ name: 'empty-week' });
+
+/** 构造某日范围的空态输入（默认未搜索、类型全部）。 */
+function emptyInput(overrides = {}) {
+  const day = overrides.day ?? 6;
+  const todayWeekday = overrides.todayWeekday ?? 6;
+  const list = overrides.items ?? items;
+  const genre = overrides.genre ?? '全部';
+  const submittedQuery = overrides.submittedQuery ?? '';
+  const searchMode = overrides.searchMode ?? submittedQuery.trim() !== '';
+  const state = { day, genre, submittedQuery, query: submittedQuery, expanded: false, followToday: false };
+  const scope = deriveScope(list, state);
+  return {
+    items: list,
+    baseScope: scope.baseScope,
+    displayed: scope.displayed,
+    day,
+    todayWeekday,
+    searchMode,
+    submittedQuery,
+    genre,
+    next: overrides.next ?? { mode: 'all-aired', item: null },
+  };
+}
+
+test('六类空态优先顺序与合并动作', () => {
+  // 1) 合法空周最高优先：即使 day 不是今天、即使处于搜索/筛选，也返回 empty-week 且无按钮
+  const weekEmpty = getEmptyState(
+    emptyInput({
+      items: emptyWeek.items,
+      day: 3,
+      todayWeekday: 6,
+      submittedQuery: '药屋',
+      genre: '奇幻',
+      next: { mode: 'empty-week', item: null },
+    }),
+  );
+  assert.deepEqual(weekEmpty, {
+    key: 'empty-week',
+    message: '本周没有记录到放送。',
+    detail: '可以稍后更新数据再试。',
+    actions: [],
+  });
+
+  // 2) 今天为空 + 本周有下一部（empty-today：2026-12-14 周一，下一部周三 12.16 19:30）
+  const nextItem = emptyToday.items.find((item) => item.weekday === 3);
+  const todayEmptyNext = getEmptyState(
+    emptyInput({
+      items: emptyToday.items,
+      day: 1,
+      todayWeekday: 1,
+      next: { mode: 'next', item: nextItem },
+    }),
+  );
+  assert.deepEqual(todayEmptyNext, {
+    key: 'today-empty-next',
+    message: '今天没有新一集播出。',
+    detail: `下一部在周三 12.16 19:30：《${nextItem.title}》。`,
+    actions: [{ label: '查看周三放送', type: 'goto-next-day' }],
+  });
+
+  // 3) 今天为空 + 正在播出
+  const airingItem = emptyToday.items.find((item) => item.weekday === 4);
+  const todayEmptyAiring = getEmptyState(
+    emptyInput({
+      items: emptyToday.items,
+      day: 1,
+      todayWeekday: 1,
+      next: { mode: 'airing', item: airingItem },
+    }),
+  );
+  assert.equal(todayEmptyAiring.key, 'today-empty-airing');
+  assert.equal(todayEmptyAiring.message, '今天没有新一集播出。');
+  assert.match(todayEmptyAiring.detail, /^正在播出：《.+》/);
+  assert.deepEqual(todayEmptyAiring.actions, [{ label: '查看周四放送', type: 'goto-next-day' }]);
+
+  // 4) 今天为空 + 本周全部已播：完整句、无按钮
+  const todayAllAired = getEmptyState(
+    emptyInput({ items: emptyToday.items, day: 1, todayWeekday: 1, next: { mode: 'all-aired', item: null } }),
+  );
+  assert.deepEqual(todayAllAired, {
+    key: 'today-empty-all-aired',
+    message: '今天没有新一集播出。',
+    detail: '本周更新已全部播出。',
+    actions: [],
+  });
+
+  // 5) 其他日期为空 + 今天有更新 → 回到今天
+  const dayEmptyToday = getEmptyState(
+    emptyInput({ items: emptyToday.items, day: 1, todayWeekday: 3, next: { mode: 'all-aired', item: null } }),
+  );
+  assert.deepEqual(dayEmptyToday, {
+    key: 'day-empty-today',
+    message: '周一没有记录到放送。',
+    detail: '今天还有 1 条更新。',
+    actions: [{ label: '回到今天', type: 'goto-today' }],
+  });
+
+  // 6) 其他日期为空 + 今天也无更新 + 本周有下一部 → 查看下一部（goto-next-day）
+  const dayEmptyNext = getEmptyState(
+    emptyInput({
+      items: emptyToday.items,
+      day: 1,
+      todayWeekday: 2,
+      next: { mode: 'next', item: nextItem },
+    }),
+  );
+  assert.deepEqual(dayEmptyNext, {
+    key: 'day-empty-next',
+    message: '周一没有记录到放送。',
+    detail: `下一部在周三 12.16 19:30：《${nextItem.title}》。`,
+    actions: [{ label: '查看下一部', type: 'goto-next-day' }],
+  });
+
+  // 7) 其他日期为空且无今天/下一部 → day-empty-filtered 的清除类型筛选
+  const dayEmptyFiltered = getEmptyState(
+    emptyInput({ items: emptyToday.items, day: 1, todayWeekday: 2, next: { mode: 'all-aired', item: null } }),
+  );
+  assert.equal(dayEmptyFiltered.key, 'day-empty-filtered');
+  assert.equal(dayEmptyFiltered.message, '周一没有记录到放送。');
+  assert.deepEqual(dayEmptyFiltered.actions, [{ label: '清除类型筛选', type: 'clear-genre' }]);
+
+  // 8) 搜索无结果：只有“清除搜索”
+  const searchEmpty = getEmptyState(emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '不存在的关键词' }));
+  assert.deepEqual(searchEmpty, {
+    key: 'search-empty',
+    message: '没有找到与「不存在的关键词」匹配的作品。',
+    actions: [{ label: '清除搜索', type: 'clear-search' }],
+  });
+
+  // 9) 类型筛选无结果（周六 12 条中没有“动作”）→ 只有“清除类型筛选”
+  const genreEmpty = getEmptyState(emptyInput({ day: 6, todayWeekday: 6, genre: '动作' }));
+  assert.deepEqual(genreEmpty, {
+    key: 'genre-empty',
+    message: '周六没有「动作」类型的更新。',
+    actions: [{ label: '清除类型筛选', type: 'clear-genre' }],
+  });
+
+  // 10) 搜索 + 类型无结果 → 仅一个“清除搜索与筛选”按钮（一次清两层）
+  const bothEmpty = getEmptyState(
+    emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '药屋', genre: '奇幻' }),
+  );
+  assert.deepEqual(bothEmpty, {
+    key: 'search-genre-empty',
+    message: '没有找到同时符合「药屋」和「奇幻」的作品。',
+    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+  });
+
+  // 11) 有结果时返回 null
+  assert.equal(getEmptyState(emptyInput({ day: 6, todayWeekday: 6 })), null);
+  assert.equal(getEmptyState(emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '药屋' })), null);
+
+  // 12) 搜索关键词本身 0 命中时即使选了类型，也按“搜索无结果”播报关键词而非“同时符合”
+  const keyMissWithGenre = getEmptyState(
+    emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '不存在的关键词', genre: '奇幻' }),
+  );
+  assert.equal(keyMissWithGenre.key, 'search-empty');
+  assert.equal(keyMissWithGenre.message, '没有找到与「不存在的关键词」匹配的作品。');
+  assert.deepEqual(keyMissWithGenre.actions, [{ label: '清除搜索', type: 'clear-search' }]);
+
+  // 纯函数：不修改输入
+  assert.equal(emptyToday.items.length, 3);
+});
+
+test('全局提示只显示最高优先级 3/4/5/6 且 stale 文案三分支', () => {
+  const baseMeta = {
+    generatedAt: '2026-12-19T11:00:00.000Z', // 北京时间 2026.12.19 19:00
+    isStale: false,
+    lastError: null,
+    refreshing: false,
+  };
+  const err = { code: 'upstream_5xx', message: '数据源暂时不可用，请稍后再试。' };
+  const idleRollover = { waiting: false, timedOut: false };
+  const p3Text = '缓存还属于上一周，且自动更新失败：数据源暂时不可用，请稍后再试。你看到的是 2026.12.19 19:00 的数据。';
+  const p5Text = '每天 04:00 的自动更新失败：数据源暂时不可用，请稍后再试。正在使用 2026.12.19 19:00 的数据。';
+
+  // 优先级 3：isStale && lastError；不叠加 5 / 6
+  const p3 = getGlobalNotice({
+    meta: { ...baseMeta, isStale: true, lastError: err },
+    refreshing: true,
+    modalOpen: false,
+    rollover: { waiting: true, timedOut: false },
+  });
+  assert.deepEqual(p3, { priority: 3, flag: '失败', text: p3Text });
+  assert.deepEqual(
+    getGlobalNotice({ meta: { ...baseMeta, isStale: true, lastError: { code: 'timeout', message: '数据源响应超时' } } }),
+    {
+      priority: 3,
+      flag: '失败',
+      text: '缓存还属于上一周，且自动更新失败：数据源响应超时。你看到的是 2026.12.19 19:00 的数据。',
+    },
+  );
+
+  // 优先级 4 三分支：等待/刷新中、超时、否则可点击更新
+  const staleMeta = { ...baseMeta, isStale: true };
+  assert.deepEqual(
+    getGlobalNotice({ meta: staleMeta, refreshing: false, modalOpen: true, rollover: { waiting: true, timedOut: false } }),
+    { priority: 4, flag: '注意', text: '缓存还属于上一周，正在载入本周数据…' },
+  );
+  assert.deepEqual(
+    getGlobalNotice({ meta: staleMeta, refreshing: true, modalOpen: false, rollover: idleRollover }),
+    { priority: 4, flag: '注意', text: '缓存还属于上一周，正在载入本周数据…' },
+  );
+  assert.deepEqual(
+    getGlobalNotice({ meta: staleMeta, refreshing: false, modalOpen: false, rollover: { waiting: false, timedOut: true } }),
+    { priority: 4, flag: '注意', text: '缓存还属于上一周，等待新数据超时，可点击更新数据。' },
+  );
+  assert.deepEqual(
+    getGlobalNotice({ meta: staleMeta, refreshing: false, modalOpen: false, rollover: idleRollover }),
+    { priority: 4, flag: '注意', text: '缓存还属于上一周，可点击更新数据。' },
+  );
+
+  // 优先级 5：!isStale && lastError；即使手动刷新进行中也不叠加 6
+  assert.deepEqual(
+    getGlobalNotice({
+      meta: { ...baseMeta, lastError: err },
+      refreshing: true,
+      modalOpen: false,
+      rollover: idleRollover,
+    }),
+    { priority: 5, flag: '失败', text: p5Text },
+  );
+
+  // 优先级 6：refreshing && !modalOpen
+  assert.deepEqual(
+    getGlobalNotice({ meta: baseMeta, refreshing: true, modalOpen: false, rollover: idleRollover }),
+    { priority: 6, flag: '注意', text: '正在更新数据，当前显示的是上次缓存。' },
+  );
+  assert.equal(
+    getGlobalNotice({ meta: baseMeta, refreshing: true, modalOpen: true, rollover: idleRollover }),
+    null,
+  );
+
+  // 正常：无提示
+  assert.equal(
+    getGlobalNotice({ meta: baseMeta, refreshing: false, modalOpen: false, rollover: idleRollover }),
+    null,
+  );
+  assert.equal(getGlobalNotice({ meta: null, refreshing: true, modalOpen: false }), null);
+  // 缺省 rollover 视作未等待未超时
+  assert.deepEqual(getGlobalNotice({ meta: staleMeta, refreshing: false, modalOpen: false }), {
+    priority: 4,
+    flag: '注意',
+    text: '缓存还属于上一周，可点击更新数据。',
+  });
 });

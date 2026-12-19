@@ -1,42 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 
-import { getSchedule } from './api';
 import { CommandBar } from './components/CommandBar';
+import { DetailDialog } from './components/DetailDialog';
+import { EmptyState } from './components/EmptyState';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
+import { Notice } from './components/Notice';
+import { RefreshDialog } from './components/RefreshDialog';
 import { ScheduleSection } from './components/ScheduleSection';
 import { Sidebar } from './components/Sidebar';
+import { Skeleton, UnknownProgress } from './components/Skeleton';
 import { TodayBoard } from './components/TodayBoard';
 import { WeekRail } from './components/WeekRail';
-import { useNow } from './hooks/useNow';
+import { useScheduleController } from './hooks/useScheduleController';
 import { buildNextUpView } from './lib/airing';
-import type { ScheduleItem, ScheduleResponse, Weekday } from './types';
-import { getBeijingWeekday, secondsToBeijingSlot } from '../shared/time.js';
-import {
-  ALL_GENRES,
-  applyMidnight,
-  changeQueryInput,
-  clearSearch,
-  createUiState,
-  deriveScope,
-  selectDay,
-  selectGenre,
-  submitQuery,
-  toggleExpanded,
-  type UiState,
-} from '../shared/ui-state.js';
+import { formatDateTimeDot } from '../shared/format.js';
 
 type Theme = 'light' | 'dark';
-type NextMode = 'next' | 'airing' | 'all-aired' | 'empty-week';
-
-interface NextTracker {
-  mode: NextMode;
-  /** 该时刻“下一部”主条目的开播时刻（Unix 秒）；无主条目为 null。 */
-  primaryAt: number | null;
-}
 
 const THEME_STORAGE_KEY = 'hoso-theme';
-const WEEKDAY_FALLBACK = '一二三四五六日';
 
 function readInitialTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -55,29 +38,38 @@ function applyTheme(theme: Theme, persist: boolean): void {
   if (meta) meta.setAttribute('content', theme === 'dark' ? '#191919' : '#f4f4f2');
 }
 
-function weekdayZhOf(weekDays: { weekday: Weekday; zh: string }[], day: Weekday): string {
-  return weekDays.find((entry) => entry.weekday === day)?.zh ?? `周${WEEKDAY_FALLBACK[day - 1] ?? ''}`;
-}
-
 /**
- * 应用根组件：命令栏、三色条、首屏大字、今日看板、七日轨、放送列表区（含搜索/类型筛选）、
- * 侧栏（接下来播出 / 更新记录）与页脚。
- * - UI 状态由 shared/ui-state.js 纯函数驱动：day/query/submittedQuery/genre/expanded/followToday；
- *   切日、搜索提交、清除、类型筛选都会向唯一的隐藏 role="status" 写入一句摘要，不把每秒变化写进去。
- * - 偏移校正：offsetMs = Date.parse(serverNow) - 收到响应时的本机时刻；全页单一 useNow。
- * - 详情弹窗与更新弹窗/轮询/空态/全局提示由 Task 10 接管；本任务保留触发接口占位。
+ * 应用根组件：跳过链接 + 命令栏 + 三色条 + 首屏大字 + 今日看板 + 七日轨 + 放送列表区
+ * （全局黄旗 / 搜索与类型筛选 / 空态）+ 侧栏 + 页脚 + 弹窗 + toast + 唯一隐藏 live region。
+ * - 所有数据、轮询、跨午夜/跨周、弹窗与提示状态由 useScheduleController 统一驱动；
+ *   `data-ready="true"` 仅在 phase==='ready' 时写在最外层根节点，供 E2E 与样式判断。
+ * - 主题切换与系统主题跟随保留在本组件（仅写 data-theme 与 localStorage['hoso-theme']）。
  */
 export default function App() {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
-  const [data, setData] = useState<ScheduleResponse | null>(null);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
-  const [offsetMs, setOffsetMs] = useState(0);
-  const [liveMessage, setLiveMessage] = useState('');
-  const [ui, setUi] = useState<UiState>(() => createUiState(getBeijingWeekday(Date.now())));
   const explicitThemeRef = useRef(false);
-  const nextTrackerRef = useRef<NextTracker | null>(null);
-
-  const nowMs = useNow(offsetMs);
+  const controller = useScheduleController();
+  const {
+    phase,
+    loadError,
+    data,
+    nowMs,
+    todayWeekday,
+    ui,
+    scope,
+    empty,
+    notice,
+    effectiveMeta,
+    cooldownSec,
+    toast,
+    doneNonce,
+    refreshOpen,
+    refresh,
+    detail,
+    refreshing,
+    liveMessage,
+    actions,
+  } = controller;
 
   // 无显式存储时跟随系统主题变化；用户手动切换后忽略系统变化。
   useEffect(() => {
@@ -100,36 +92,6 @@ export default function App() {
     return () => media.removeEventListener('change', handleChange);
   }, []);
 
-  // 首次载入：一次 GET /api/schedule；200 ready → 展示；202 preparing → 保持载入文案（T10 接管轮询）。
-  useEffect(() => {
-    const controller = new AbortController();
-    let cancelled = false;
-
-    getSchedule(controller.signal)
-      .then((result) => {
-        if (cancelled) return;
-        if (result.kind === 'ready') {
-          setData(result.data);
-          setOffsetMs(Date.parse(result.data.serverNow) - Date.now());
-          setLoadState('ready');
-        }
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        const name =
-          typeof error === 'object' && error !== null && 'name' in error
-            ? (error as { name?: unknown }).name
-            : null;
-        if (name === 'AbortError') return;
-        setLoadState('unavailable');
-      });
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, []);
-
   const toggleTheme = useCallback(() => {
     explicitThemeRef.current = true;
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
@@ -137,156 +99,59 @@ export default function App() {
     setTheme(next);
   }, [theme]);
 
+  // 跳过链接：首个可聚焦元素；点击后聚焦带 tabIndex=-1 的 #schedule-title。
+  const handleSkip = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const target = document.getElementById('schedule-title');
+    target?.focus();
+  }, []);
+
   const meta = data?.meta ?? null;
   const weekDays = meta?.weekDays ?? [];
-  const weekDayCounts = meta?.dayCounts ?? [];
-  const items = data?.items ?? [];
-  const todayWeekday = getBeijingWeekday(nowMs);
-  const today = weekDays[todayWeekday - 1] ?? weekDays[0] ?? null;
-  const scope = deriveScope(items, ui);
+  const dayCounts = meta?.dayCounts ?? [];
+  const today =
+    phase === 'ready' && weekDays.length > 0 ? (weekDays[todayWeekday - 1] ?? weekDays[0] ?? null) : null;
+  const ready = phase === 'ready' && data !== null && effectiveMeta !== null && today !== null && meta !== null;
 
-  // 跟随今天：北京时间跨入新的一天（或数据到达校正了今天）时，若 followToday 仍为 true，
-  // 按 applyMidnight 规则跳到新 today 并清空搜索/类型（保留 expanded）；不写入 live 播报。
-  useEffect(() => {
-    setUi((prev) => {
-      if (!prev.followToday || prev.day === todayWeekday) return prev;
-      return applyMidnight(prev, todayWeekday);
-    });
-  }, [todayWeekday]);
+  // 看板是否渲染了“下一部/正在播出”主条目：决定侧栏卡片是否改用墨底纸字倒计时。
+  let boardShowsNext = false;
+  if (ready && data) {
+    const view = buildNextUpView(data.items, nowMs);
+    boardShowsNext = view.mode === 'next' || (view.mode === 'airing' && view.primary !== null);
+  }
 
-  // “下一部”开播播报：以上一时刻真实的 next 主条目（airingAt）为准。
-  // 当它的开播时刻被跨过（nowMs >= airingAt）时，播报一次该条目的北京时间开播；
-  // 不论下一帧仍为 next（后面还有场次，mode 不变）还是变成 airing（正在播出可能是另一条更早结束的场次），
-  // 都只用上一主条目的时间播报一次；播报后立即把跟踪器更新到当前视图，因此不会每秒重复。
-  // 不播报 ended / all-aired / empty-week，除非能归因于上一主条目的真实开播跨越。
-  const nextView = data ? buildNextUpView(data.items, nowMs) : null;
-  const nextMode = nextView?.mode ?? null;
-  const nextPrimaryAt = nextView?.primary?.airingAt ?? null;
-  const boardShowsNext =
-    nextView !== null &&
-    (nextView.mode === 'next' || (nextView.mode === 'airing' && nextView.primary !== null));
-  useEffect(() => {
-    if (nextMode === null) return;
-    const previous = nextTrackerRef.current;
-    const crossed =
-      previous !== null &&
-      previous.mode === 'next' &&
-      previous.primaryAt !== null &&
-      nowMs >= previous.primaryAt * 1000;
-    if (crossed && previous !== null && previous.primaryAt !== null) {
-      const slot = secondsToBeijingSlot(previous.primaryAt);
-      setLiveMessage(`${slot.time} 的作品已开始播出`);
-    }
-    nextTrackerRef.current = {
-      mode: nextMode,
-      // 跨过开播后 next 主条目应已前进；若视图未变（异常/时钟回拨）则清空，避免重复播报同一条目。
-      primaryAt:
-        crossed && nextMode === 'next' && nextPrimaryAt === previous?.primaryAt
-          ? null
-          : nextPrimaryAt,
-    };
-  }, [nowMs, nextMode, nextPrimaryAt]);
-
-  const handleSelectDay = useCallback(
-    (day: Weekday) => {
-      const next = selectDay(ui, day, todayWeekday);
-      setUi(next);
-      if (!meta) return;
-      const target = meta.weekDays.find((item) => item.weekday === day);
-      const count = meta.dayCounts[day - 1] ?? 0;
-      if (target) setLiveMessage(`已切换到${target.zh}，${count} 条更新`);
-    },
-    [meta, todayWeekday, ui],
-  );
-
-  const handleQueryInput = useCallback((raw: string) => {
-    setUi((prev) => changeQueryInput(prev, raw));
-  }, []);
-
-  const handleQuerySubmit = useCallback(
-    (raw: string) => {
-      if (!data) return;
-      const prev = ui;
-      const next = submitQuery(prev, raw, items);
-      setUi(next);
-      if (next.submittedQuery === prev.submittedQuery && next.query === prev.query) return;
-      const displayedCount = deriveScope(items, next).displayed.length;
-      const trimmed = raw.trim();
-      if (trimmed !== '') {
-        setLiveMessage(`搜索「${next.submittedQuery}」，全周共 ${displayedCount} 条结果`);
-        return;
-      }
-      if (prev.submittedQuery !== '') {
-        const scopeText = weekdayZhOf(weekDays, next.day);
-        if (next.genre !== ALL_GENRES) {
-          setLiveMessage(`已清除搜索，保留「${next.genre}」筛选，${scopeText} ${displayedCount} 条更新`);
-        } else {
-          setLiveMessage(`已清除搜索，回到${scopeText}，${displayedCount} 条更新`);
-        }
-      }
-    },
-    [data, items, ui, weekDays],
-  );
-
-  const handleClearSearch = useCallback(() => {
-    const prev = ui;
-    const next = clearSearch(prev, items);
-    setUi(next);
-    if (prev.submittedQuery === '' && prev.query === '') return;
-    const displayedCount = deriveScope(items, next).displayed.length;
-    const scopeText = weekdayZhOf(weekDays, next.day);
-    if (next.genre !== ALL_GENRES) {
-      setLiveMessage(`已清除搜索，保留「${next.genre}」筛选，${scopeText} ${displayedCount} 条更新`);
-    } else {
-      setLiveMessage(`已清除搜索，回到${scopeText}，${displayedCount} 条更新`);
-    }
-  }, [items, ui, weekDays]);
-
-  const handleSelectGenre = useCallback(
-    (label: string) => {
-      const prev = ui;
-      const next = selectGenre(prev, label);
-      if (next.genre === prev.genre) return;
-      setUi(next);
-      const nextScope = deriveScope(items, next);
-      const displayedCount = nextScope.displayed.length;
-      const scopeText = nextScope.searchMode
-        ? `搜索「${next.submittedQuery}」`
-        : weekdayZhOf(weekDays, next.day);
-      if (next.genre === ALL_GENRES) {
-        setLiveMessage(`已取消类型筛选，${scopeText} ${displayedCount} 条更新`);
-      } else {
-        setLiveMessage(`已筛选「${next.genre}」，${scopeText} ${displayedCount} 条更新`);
-      }
-    },
-    [items, ui, weekDays],
-  );
-
-  const handleToggleExpanded = useCallback(() => {
-    setUi((prev) => toggleExpanded(prev));
-  }, []);
-
-  // 详情弹窗与更新弹窗由 Task 10 接管；本任务只提供触发接口。
-  const handleOpenDetail = useCallback(
-    (_item: ScheduleItem, _trigger: HTMLButtonElement) => undefined,
-    [],
-  );
-  const handleOpenRefresh = useCallback(() => undefined, []);
-
-  const showShell = data !== null && meta !== null && today !== null;
+  const refreshDialog = refreshOpen ? (
+    <RefreshDialog
+      open={refreshOpen}
+      authRequired={Boolean(meta?.authRequired)}
+      cooldownSec={cooldownSec}
+      state={refresh.state}
+      result={refresh.result}
+      error={refresh.error}
+      lastSuccessAt={meta?.generatedAt ?? null}
+      nextRefreshAt={meta?.nextRefreshAt ?? null}
+      onStart={actions.startRefresh}
+      onRetry={actions.retryRefresh}
+      onClose={actions.closeRefresh}
+    />
+  ) : null;
 
   return (
-    <>
+    <div className="hoso-app" data-ready={ready ? 'true' : undefined}>
+      <a className="hoso-skip" href="#schedule-title" onClick={handleSkip}>
+        跳到本周放送
+      </a>
+
       <CommandBar
         nowMs={nowMs}
         theme={theme}
         onToggleTheme={toggleTheme}
-        refreshing={false}
-        doneNonce={0}
-        onOpenRefresh={handleOpenRefresh}
+        refreshing={refreshing}
+        doneNonce={doneNonce}
+        onOpenRefresh={actions.openRefresh}
       />
 
-      {showShell ? (
+      {ready && data && meta && today ? (
         <>
           <div className="ef-tri ef-in-sweep hoso-tri" aria-hidden="true">
             <i />
@@ -308,63 +173,152 @@ export default function App() {
                 weekDays={weekDays}
                 today={today}
                 items={data.items}
-                onOpenDetail={handleOpenDetail}
+                onOpenDetail={actions.openDetail}
               />
             </div>
             <WeekRail
               weekDays={weekDays}
-              dayCounts={weekDayCounts}
+              dayCounts={dayCounts}
               selectedDay={ui.day}
               todayWeekday={todayWeekday}
-              onSelectDay={handleSelectDay}
+              onSelectDay={actions.selectDay}
             />
             <div className="hoso-wrap hoso-results">
-              <ScheduleSection
-                items={data.items}
-                displayed={scope.displayed}
-                baseScope={scope.baseScope}
-                weekDays={weekDays}
-                day={ui.day}
-                todayWeekday={todayWeekday}
-                nowMs={nowMs}
-                query={ui.query}
-                submittedQuery={ui.submittedQuery}
-                genre={ui.genre}
-                expanded={ui.expanded}
-                searchMode={scope.searchMode}
-                onQueryInput={handleQueryInput}
-                onQuerySubmit={handleQuerySubmit}
-                onClearSearch={handleClearSearch}
-                onSelectGenre={handleSelectGenre}
-                onToggleExpanded={handleToggleExpanded}
-                onOpenDetail={handleOpenDetail}
-              />
+              <div className="hoso-sched-col">
+                {notice ? (
+                  <Notice
+                    flag={notice.flag}
+                    alert={notice.priority === 3 || notice.priority === 5}
+                    className="hoso-global-notice"
+                  >
+                    {notice.text}
+                  </Notice>
+                ) : null}
+                <ScheduleSection
+                  items={data.items}
+                  displayed={scope.displayed}
+                  baseScope={scope.baseScope}
+                  weekDays={weekDays}
+                  day={ui.day}
+                  todayWeekday={todayWeekday}
+                  nowMs={nowMs}
+                  query={ui.query}
+                  submittedQuery={ui.submittedQuery}
+                  genre={ui.genre}
+                  expanded={ui.expanded}
+                  searchMode={scope.searchMode}
+                  onQueryInput={actions.queryInput}
+                  onQuerySubmit={actions.submitQuery}
+                  onClearSearch={actions.clearSearch}
+                  onSelectGenre={actions.selectGenre}
+                  onToggleExpanded={actions.toggleExpanded}
+                  onOpenDetail={actions.openDetail}
+                />
+                {empty ? <EmptyState state={empty} onAction={actions.handleEmptyAction} /> : null}
+              </div>
               <Sidebar
                 items={data.items}
                 nowMs={nowMs}
                 boardShowsNext={boardShowsNext}
                 lastSuccessAt={meta.generatedAt ?? null}
                 nextRefreshAt={meta.nextRefreshAt ?? null}
-                onOpenDetail={handleOpenDetail}
+                onOpenDetail={actions.openDetail}
               />
             </div>
           </main>
         </>
+      ) : phase === 'skeleton' ? (
+        <Skeleton />
+      ) : phase === 'preparing' ? (
+        <main className="hoso-main hoso-state-wrap">
+          <h1 className="hoso-sr-only">本周放送</h1>
+          <section className="hoso-preparing" aria-labelledby="preparing-title">
+            <p className="ef-eyebrow hoso-preparing-eyebrow">
+              <span aria-hidden="true">// </span>
+              <span lang="en">PREPARING</span>
+              <span aria-hidden="true"> / </span>
+              <span>正在准备</span>
+            </p>
+            <h2 id="preparing-title" className="hoso-preparing-h2">
+              正在准备第一份数据
+            </h2>
+            <UnknownProgress
+              ariaLabel="正在准备数据"
+              label="PREPARING / 正在准备"
+              text="正在拉取当季排期与本周放送…"
+              reduceText="正在准备（进度未知）"
+            />
+            <p className="hoso-preparing-note">
+              首次启动需要抓取当季排期与中文标题，完成后会自动进入本周放送。
+            </p>
+          </section>
+        </main>
+      ) : phase === 'failed' ? (
+        <main className="hoso-main hoso-state-wrap">
+          <h1 className="hoso-sr-only">本周放送</h1>
+          <section className="ef-panel cut-br hoso-failed" aria-labelledby="failed-title">
+            <p className="ef-eyebrow hoso-failed-eyebrow">
+              <span aria-hidden="true">// </span>
+              <span lang="en">UNAVAILABLE</span>
+              <span aria-hidden="true"> / </span>
+              <span>数据未到达</span>
+            </p>
+            <h2 id="failed-title" className="hoso-failed-h2">
+              数据暂时没有到达
+            </h2>
+            <Notice flag="失败" alert className="hoso-failed-notice">
+              {loadError?.message ?? '更新失败，请稍后重试。'}
+            </Notice>
+            <p className="hoso-failed-attempt">
+              上次尝试：{loadError?.attemptedAt ? formatDateTimeDot(loadError.attemptedAt) || '时间未知' : '尚未记录'}
+            </p>
+            <div className="ef-actions hoso-failed-actions">
+              <button
+                type="button"
+                className="ef-btn go hoso-failed-retry"
+                aria-busy={refreshing}
+                disabled={refreshing || cooldownSec > 0}
+                onClick={actions.retryRefresh}
+              >
+                {refreshing ? '更新中' : '重试更新'}
+              </button>
+              <button type="button" className="ef-btn hoso-failed-reload" onClick={actions.reload}>
+                重新载入
+              </button>
+            </div>
+            {cooldownSec > 0 ? (
+              <p className="hoso-failed-cooldown">冷却中，还需 {cooldownSec} 秒</p>
+            ) : null}
+          </section>
+        </main>
       ) : (
         <main className="hoso-main">
-          <div className="hoso-wrap">
-            <p className="hoso-loading">
-              {loadState === 'unavailable' ? '数据暂时没有到达' : '正在载入本周放送'}
-            </p>
-          </div>
+          <h1 className="hoso-sr-only">本周放送</h1>
         </main>
       )}
 
       <Footer />
 
+      {toast ? (
+        <div className="ef-toast hoso-toast" role="status" aria-live="polite">
+          {toast.text}
+        </div>
+      ) : null}
+
+      {detail ? (
+        <DetailDialog
+          item={detail.item}
+          weekDays={weekDays}
+          nowMs={nowMs}
+          onRequestClose={actions.closeDetail}
+        />
+      ) : null}
+
+      {refreshDialog}
+
       <div className="hoso-sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveMessage}
       </div>
-    </>
+    </div>
   );
 }

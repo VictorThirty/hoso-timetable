@@ -16,9 +16,18 @@
  */
 
 import { sortItems } from './airing.js';
+import { formatDateTimeDot } from './format.js';
 import { filterSearch } from './search.js';
+import { secondsToBeijingSlot } from './time.js';
 
 export const ALL_GENRES = '全部';
+
+const WEEKDAY_ZH = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+function weekdayZh(day) {
+  const index = Number(day) - 1;
+  return Number.isInteger(index) && index >= 0 && index < 7 ? WEEKDAY_ZH[index] : '';
+}
 
 function isAllGenre(genre) {
   return genre === ALL_GENRES || genre === '' || genre === null || genre === undefined;
@@ -202,4 +211,188 @@ export function applyMidnight(state, todayWeekday) {
     submittedQuery: '',
     genre: ALL_GENRES,
   };
+}
+
+/** “下一部 / 正在播出”条目的展示信息（按北京时间槽位）；条目无效返回 null。 */
+function describeNextItem(item) {
+  if (!item || typeof item !== 'object') return null;
+  const airingAt = Number(item.airingAt);
+  if (!Number.isFinite(airingAt)) return null;
+  const slot = secondsToBeijingSlot(airingAt);
+  const title = typeof item.title === 'string' ? item.title : asText(item.title);
+  return {
+    slot,
+    title,
+    text: `下一部在${slot.label} ${slot.time}：《${title}》。`,
+  };
+}
+
+/**
+ * 列表区空态描述（设计 §5.6；文案逐字）。
+ * 优先级：合法空周 > 今日为空 > 其他日为空 > 搜索无结果 > 类型无结果 > 搜索+类型无结果。
+ * - 有可见结果时返回 null。
+ * - next 形如 {mode:'next'|'airing'|'all-aired'|'empty-week', item}（也接受 primary）。
+ * - 不修改输入；空态动作只给出类型，由调用方根据当前状态落到具体 day/genre/query。
+ */
+export function getEmptyState(input = {}) {
+  const source = input && typeof input === 'object' ? input : {};
+  const items = asItems(source.items);
+  const baseScope = asItems(source.baseScope);
+  const displayed = asItems(source.displayed);
+  const day = Number(source.day);
+  const todayWeekday = Number(source.todayWeekday);
+  const searchMode = Boolean(source.searchMode);
+  const submittedQuery = asText(source.submittedQuery).trim();
+  const genre = normalizeGenre(source.genre);
+  const genreActive = !isAllGenre(genre);
+  const dayZh = weekdayZh(day);
+  const next = source.next && typeof source.next === 'object' ? source.next : null;
+  const nextMode = next && typeof next.mode === 'string' ? next.mode : 'empty-week';
+  const nextItem = next ? next.item ?? next.primary ?? null : null;
+  const nextInfo = nextMode === 'next' || nextMode === 'airing' ? describeNextItem(nextItem) : null;
+
+  // 1) 合法空周：最高优先（即使选中日不是今天）
+  if (items.length === 0) {
+    return {
+      key: 'empty-week',
+      message: '本周没有记录到放送。',
+      detail: '可以稍后更新数据再试。',
+      actions: [],
+    };
+  }
+
+  if (!searchMode) {
+    if (baseScope.length === 0) {
+      if (day === todayWeekday) {
+        if (nextMode === 'next' && nextInfo) {
+          return {
+            key: 'today-empty-next',
+            message: '今天没有新一集播出。',
+            detail: nextInfo.text,
+            actions: [{ label: `查看${weekdayZh(nextInfo.slot.weekday)}放送`, type: 'goto-next-day' }],
+          };
+        }
+        if (nextMode === 'airing' && nextInfo) {
+          return {
+            key: 'today-empty-airing',
+            message: '今天没有新一集播出。',
+            detail: `正在播出：《${nextInfo.title}》，${nextInfo.slot.label} ${nextInfo.slot.time} 开播。`,
+            actions: [{ label: `查看${weekdayZh(nextInfo.slot.weekday)}放送`, type: 'goto-next-day' }],
+          };
+        }
+        return {
+          key: 'today-empty-all-aired',
+          message: '今天没有新一集播出。',
+          detail: '本周更新已全部播出。',
+          actions: [],
+        };
+      }
+
+      // 其他日期为空
+      const todayCount = items.filter((item) => item && item.weekday === todayWeekday).length;
+      if (todayCount > 0) {
+        return {
+          key: 'day-empty-today',
+          message: `${dayZh}没有记录到放送。`,
+          detail: `今天还有 ${todayCount} 条更新。`,
+          actions: [{ label: '回到今天', type: 'goto-today' }],
+        };
+      }
+      if (nextMode === 'next' && nextInfo) {
+        return {
+          key: 'day-empty-next',
+          message: `${dayZh}没有记录到放送。`,
+          detail: nextInfo.text,
+          actions: [{ label: '查看下一部', type: 'goto-next-day' }],
+        };
+      }
+      return {
+        key: 'day-empty-filtered',
+        message: `${dayZh}没有记录到放送。`,
+        actions: [{ label: '清除类型筛选', type: 'clear-genre' }],
+      };
+    }
+
+    // 该日有基础结果，但被类型筛选清空
+    if (displayed.length === 0 && genreActive) {
+      return {
+        key: 'genre-empty',
+        message: `${dayZh}没有「${genre}」类型的更新。`,
+        actions: [{ label: '清除类型筛选', type: 'clear-genre' }],
+      };
+    }
+    return null;
+  }
+
+  // 搜索模式
+  if (displayed.length > 0) return null;
+  // 关键词本身 0 命中（或未选类型）：按搜索无结果处理，不误报“同时符合”
+  if (!genreActive || baseScope.length === 0) {
+    return {
+      key: 'search-empty',
+      message: `没有找到与「${submittedQuery}」匹配的作品。`,
+      actions: [{ label: '清除搜索', type: 'clear-search' }],
+    };
+  }
+  return {
+    key: 'search-genre-empty',
+    message: `没有找到同时符合「${submittedQuery}」和「${genre}」的作品。`,
+    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+  };
+}
+
+/** 错误信息去掉句末句号后再由模板补一个“。”，避免出现“。。”。 */
+function trimMessageSentence(message) {
+  const text = asText(message).trim();
+  if (text === '') return '未知错误';
+  return text.replace(/[。.]+$/u, '');
+}
+
+/**
+ * 全局黄旗提示（设计 §5.6，只返回最高优先级一条）：
+ * 3 = isStale && lastError；4 = isStale && !lastError；5 = !isStale && lastError；
+ * 6 = refreshing && !modalOpen。级别 3/5 flag='失败'，4/6 flag='注意'。
+ */
+export function getGlobalNotice(input = {}) {
+  const source = input && typeof input === 'object' ? input : {};
+  const meta = source.meta && typeof source.meta === 'object' ? source.meta : null;
+  if (!meta) return null;
+
+  const refreshing = Boolean(source.refreshing);
+  const modalOpen = Boolean(source.modalOpen);
+  const rollover = source.rollover && typeof source.rollover === 'object' ? source.rollover : null;
+  const waiting = Boolean(rollover && rollover.waiting);
+  const timedOut = Boolean(rollover && rollover.timedOut);
+  const isStale = Boolean(meta.isStale);
+  const lastError = meta.lastError && typeof meta.lastError === 'object' ? meta.lastError : null;
+  const errorText = lastError ? trimMessageSentence(lastError.message) : '';
+  const dataTime = formatDateTimeDot(meta.generatedAt) || '尚未成功';
+
+  if (isStale && lastError) {
+    return {
+      priority: 3,
+      flag: '失败',
+      text: `缓存还属于上一周，且自动更新失败：${errorText}。你看到的是 ${dataTime} 的数据。`,
+    };
+  }
+  if (isStale) {
+    if (waiting || refreshing) {
+      return { priority: 4, flag: '注意', text: '缓存还属于上一周，正在载入本周数据…' };
+    }
+    if (timedOut) {
+      return { priority: 4, flag: '注意', text: '缓存还属于上一周，等待新数据超时，可点击更新数据。' };
+    }
+    return { priority: 4, flag: '注意', text: '缓存还属于上一周，可点击更新数据。' };
+  }
+  if (lastError) {
+    return {
+      priority: 5,
+      flag: '失败',
+      text: `每天 04:00 的自动更新失败：${errorText}。正在使用 ${dataTime} 的数据。`,
+    };
+  }
+  if (refreshing && !modalOpen) {
+    return { priority: 6, flag: '注意', text: '正在更新数据，当前显示的是上次缓存。' };
+  }
+  return null;
 }

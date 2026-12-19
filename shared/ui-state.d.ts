@@ -58,3 +58,89 @@ export function applyNewData<T extends UiStateItemLike>(
   input: ApplyNewDataInput<T>,
 ): UiState;
 export function applyMidnight(state: UiState, todayWeekday: Weekday): UiState;
+
+/** 空态描述（设计 §5.6）。 */
+export type EmptyStateKey =
+  | 'empty-week'
+  | 'today-empty-next'
+  | 'today-empty-airing'
+  | 'today-empty-all-aired'
+  | 'day-empty-today'
+  | 'day-empty-next'
+  | 'day-empty-filtered'
+  | 'search-empty'
+  | 'genre-empty'
+  | 'search-genre-empty';
+
+export type EmptyStateActionType =
+  | 'goto-next-day'
+  | 'goto-today'
+  | 'clear-genre'
+  | 'clear-search'
+  | 'clear-search-and-genre';
+
+export interface EmptyStateAction {
+  label: string;
+  type: EmptyStateActionType;
+}
+
+export interface EmptyStateDescriptor {
+  key: EmptyStateKey;
+  message: string;
+  detail?: string;
+  actions: EmptyStateAction[];
+}
+
+export interface NextUpCandidate {
+  airingAt?: number | null;
+  title?: string | null;
+  weekday?: number | null;
+}
+
+export interface EmptyStateNextInput {
+  mode?: 'next' | 'airing' | 'all-aired' | 'empty-week' | string | null;
+  item?: NextUpCandidate | null;
+  /** 兼容 buildNextUpView() 的返回形状（primary）。 */
+  primary?: NextUpCandidate | null;
+}
+
+export interface GetEmptyStateInput {
+  items: readonly UiStateItemLike[] | null | undefined;
+  baseScope: readonly UiStateItemLike[] | null | undefined;
+  displayed: readonly UiStateItemLike[] | null | undefined;
+  day: Weekday;
+  todayWeekday: Weekday;
+  searchMode: boolean;
+  submittedQuery: string;
+  genre: string;
+  next?: EmptyStateNextInput | null;
+}
+
+export function getEmptyState(input: GetEmptyStateInput): EmptyStateDescriptor | null;
+
+export interface GlobalNoticeMetaLike {
+  generatedAt?: string | null;
+  isStale?: boolean | null;
+  lastError?: { code?: string | null; message?: string | null } | null;
+  refreshing?: boolean | null;
+}
+
+export interface GlobalNoticeRollover {
+  waiting?: boolean;
+  timedOut?: boolean;
+}
+
+export interface GetGlobalNoticeInput {
+  meta: GlobalNoticeMetaLike | null | undefined;
+  refreshing?: boolean;
+  modalOpen?: boolean;
+  rollover?: GlobalNoticeRollover | null;
+}
+
+export interface UiGlobalNotice {
+  priority: 3 | 4 | 5 | 6;
+  flag: '注意' | '失败';
+  text: string;
+}
+
+export function getGlobalNotice(input: GetGlobalNoticeInput): UiGlobalNotice | null;

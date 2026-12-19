@@ -2128,3 +2128,945 @@ body {
     translate: 0 1px;
   }
 }
+
+/* ==========================================================================
+   Task 10：详情/更新弹窗、空态、骨架、全局提示、预备/失败面板、toast、跳过链接与错误页
+   变体与颜色只取 --ef-*；弹窗进出只用 mech 曲线（打开 280ms / 遮罩 200ms；关闭 180ms / 160ms），
+   减少动效下全部瞬时到位（kit 的 .ef 全局规则关闭所有 animation/transition）。
+   黄色纪律：黄只做填充（黄旗旗面、不确定进度黄段、toast 引导条、跳过链接），不做正文色。
+   ========================================================================== */
+
+/* ---------- 跳过链接（首个可聚焦元素；focus 时可见） ---------- */
+
+.hoso-skip {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 120;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.55rem 1.1rem 0.55rem 0.9rem;
+  background: var(--ef-signal);
+  color: var(--ef-on-signal);
+  font-family: var(--ef-font-text);
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.hoso-skip:focus,
+.hoso-skip:focus-visible {
+  transform: none;
+  outline: 2px solid var(--ef-ink);
+  outline-offset: 2px;
+}
+
+.hoso-app {
+  min-height: 100dvh;
+}
+
+/* ---------- 放送区列（全局黄旗 + 列表区 + 空态） ---------- */
+
+.hoso-sched-col {
+  min-width: 0;
+}
+
+.hoso-sched-col > .hoso-global-notice {
+  margin: 0 0 0.65rem;
+}
+
+.hoso-notice {
+  color: var(--ef-ink);
+  font-family: var(--ef-font-text);
+  font-size: 0.9rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.hoso-notice::before {
+  font-family: var(--ef-font-text);
+}
+
+/* ---------- 空态：细线框 + 斜线纹底 + 纸色文字块 + 最多一个主按钮 ---------- */
+
+.hoso-empty {
+  margin: 0.65rem 0 0;
+  padding: 1.1rem;
+  border: 1px solid var(--ef-rule);
+  background-color: var(--ef-paper);
+  background-image: var(--ef-hatch);
+}
+
+.hoso-empty-body {
+  max-width: 34rem;
+  padding: 0.95rem 1.05rem 1rem;
+  background: var(--ef-panel);
+  border: 1px solid var(--ef-rule);
+}
+
+.hoso-empty-msg {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+}
+
+.hoso-empty-detail {
+  margin: 0.3rem 0 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--ef-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.hoso-empty-actions {
+  margin-top: 0.9rem;
+}
+
+.hoso-empty-action {
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* ---------- 不确定进度（24 格）与 reduce 替代文案 ---------- */
+
+.hoso-unknown {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.hoso-progress {
+  margin: 0;
+}
+
+.hoso-progress > i {
+  height: 12px;
+}
+
+.hoso-progress .hoso-progress-label {
+  color: var(--ef-ink-2);
+}
+
+.hoso-progress-text {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.92rem;
+  line-height: 1.65;
+  color: var(--ef-ink);
+}
+
+.hoso-rm-only {
+  display: none;
+  margin: 0;
+  font-family: var(--ef-font-ui);
+  font-size: 0.82rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--ef-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hoso-rm-only {
+    display: block;
+  }
+}
+
+/* ---------- 首载骨架（200ms 后才显示；--ef-chip 灰块、无扫光、无动画） ---------- */
+
+.hoso-skeleton .hoso-tri {
+  transform: none;
+}
+
+.hoso-sk-body {
+  padding-top: 0.6rem;
+  padding-bottom: 2rem;
+}
+
+.hoso-sk-top {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: start;
+  gap: clamp(2rem, 3.4vw, 3.5rem);
+}
+
+.hoso-sk-hero {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+}
+
+.hoso-sk-block {
+  display: block;
+  background: var(--ef-chip);
+}
+
+.hoso-sk-eyebrow {
+  width: 12rem;
+  max-width: 60%;
+  height: 12px;
+  margin: 0;
+}
+
+.hoso-sk-title {
+  width: min(30rem, 86%);
+  height: 112px;
+  margin: 0.3rem 0 0.2rem;
+}
+
+.hoso-sk-lede {
+  width: 82%;
+  height: 20px;
+  margin: 0;
+}
+
+.hoso-sk-lede-short {
+  width: 54%;
+}
+
+.hoso-sk-btn {
+  width: 160px;
+  height: 44px;
+  margin-top: 0.35rem;
+}
+
+.hoso-sk-facts {
+  width: 72%;
+  height: 20px;
+  margin-top: 0.3rem;
+}
+
+.hoso-sk-board {
+  display: grid;
+  justify-self: end;
+  gap: 0.55rem;
+  width: 100%;
+  max-width: 480px;
+  min-height: 330px;
+  padding: 0.85rem 1.2rem 1rem;
+  background: var(--ef-panel);
+  border: 1px solid var(--ef-rule);
+}
+
+.hoso-sk-board-tab {
+  width: 42%;
+  height: 18px;
+}
+
+.hoso-sk-board-row {
+  width: 70%;
+  height: 38px;
+}
+
+.hoso-sk-board-clock {
+  width: 62%;
+  height: 36px;
+}
+
+.hoso-sk-board-next {
+  width: 100%;
+  height: 96px;
+}
+
+.hoso-sk-board-progress {
+  width: 100%;
+  height: 22px;
+}
+
+.hoso-sk-rail {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin: 1.1rem 0 1rem;
+}
+
+.hoso-sk-rail-day {
+  height: 104px;
+}
+
+.hoso-sk-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.hoso-sk-sched-head {
+  width: 40%;
+  height: 34px;
+}
+
+.hoso-sk-search {
+  width: min(22rem, 100%);
+  height: 46px;
+  margin-bottom: 0.35rem;
+}
+
+.hoso-sk-cols {
+  width: 100%;
+  height: 26px;
+}
+
+.hoso-sk-row {
+  width: 100%;
+  height: 84px;
+}
+
+@media (max-width: 900px) {
+  .hoso-sk-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .hoso-sk-board {
+    justify-self: start;
+    max-width: 34rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .hoso-sk-title {
+    height: 84px;
+  }
+
+  .hoso-sk-rail {
+    gap: 3px;
+  }
+
+  .hoso-sk-rail-day {
+    height: 88px;
+  }
+}
+
+/* ---------- 首载 preparing / failed 面板 ---------- */
+
+.hoso-state-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 2.5rem 1rem 3rem;
+}
+
+.hoso-preparing,
+.hoso-failed {
+  width: 100%;
+  max-width: 34rem;
+  min-width: 0;
+}
+
+.hoso-preparing {
+  padding: 1.3rem 1.35rem 1.5rem;
+  background: var(--ef-panel);
+  border: 1px solid var(--ef-rule);
+  border-top: 5px solid var(--ef-ink);
+}
+
+.hoso-preparing-eyebrow,
+.hoso-failed-eyebrow {
+  margin: 0 0 0.2rem;
+  color: var(--ef-ink-2);
+}
+
+.hoso-preparing-h2,
+.hoso-failed-h2 {
+  margin: 0 0 0.95rem;
+  font-family: var(--ef-font-text);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ef-ink);
+}
+
+.hoso-preparing-note {
+  margin: 0.8rem 0 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.85rem;
+  line-height: 1.7;
+  color: var(--ef-ink-2);
+}
+
+.hoso-failed {
+  padding: 1.15rem 1.25rem calc(1.6rem * var(--ef-cut-k) + 1rem);
+}
+
+.hoso-failed-notice {
+  margin: 0 0 0.7rem;
+}
+
+.hoso-failed-attempt {
+  margin: 0 0 0.9rem;
+  font-family: var(--ef-font-ui);
+  font-size: 0.8rem;
+  font-stretch: var(--ef-wide);
+  line-height: 1.5;
+  color: var(--ef-ink-2);
+}
+
+.hoso-failed-actions .ef-btn {
+  min-height: 44px;
+  justify-content: center;
+}
+
+.hoso-failed-cooldown {
+  margin: 0.5rem 0 0;
+  font-family: var(--ef-font-ui);
+  font-size: 0.78rem;
+  font-stretch: var(--ef-wide);
+  color: var(--ef-ink-2);
+}
+
+/* ---------- 页面级错误页（ErrorBoundary） ---------- */
+
+.hoso-crash {
+  display: flex;
+  justify-content: center;
+  padding: 3rem 1rem;
+}
+
+.hoso-crash-panel {
+  width: 100%;
+  max-width: 32rem;
+  padding: 1.3rem 1.3rem calc(1.6rem * var(--ef-cut-k) + 1rem);
+}
+
+.hoso-crash-eyebrow {
+  margin: 0 0 0.25rem;
+  color: var(--ef-ink-2);
+}
+
+.hoso-crash-h1 {
+  margin: 0 0 0.6rem;
+  font-family: var(--ef-font-text);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ef-ink);
+}
+
+.hoso-crash-text {
+  margin: 0 0 1rem;
+  font-family: var(--ef-font-text);
+  font-size: 0.92rem;
+  line-height: 1.7;
+  color: var(--ef-ink-2);
+}
+
+.hoso-crash-reload {
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* ---------- toast（成功反馈；2 秒后消失，reduce 下同样显示 2 秒） ---------- */
+
+.hoso-toast {
+  z-index: 60;
+  font-family: var(--ef-font-text);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+/* ---------- 弹窗通用外壳 ---------- */
+
+.ef-dialog.hoso-dialog {
+  max-width: none;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ef-ink);
+  overflow: hidden;
+}
+
+.ef-dialog.hoso-dialog > .ef-panel {
+  --cutaway: calc(1.6rem * var(--ef-cut-k));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 90dvh;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
+.detail-dialog {
+  width: min(46rem, calc(100vw - 2rem));
+}
+
+.refresh-dialog {
+  width: min(34rem, calc(100vw - 2rem));
+}
+
+.ef-dialog.hoso-dialog > .ef-panel.detail-panel {
+  padding-bottom: calc(1.6rem * var(--ef-cut-k) + 1rem);
+}
+
+.ef-dialog.hoso-dialog > .ef-panel.refresh-panel {
+  padding-bottom: calc(1.6rem * var(--ef-cut-k) + 0.85rem);
+}
+
+/* 弹窗进出：打开 hoso-dialog-power 280ms mech / 遮罩 200ms；关闭 hoso-dialog-shut 180ms mech / 遮罩 160ms */
+@keyframes hoso-dialog-power {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-6px);
+  }
+}
+
+@keyframes hoso-dialog-shut {
+  to {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+@keyframes hoso-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hoso-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ef-dialog.hoso-dialog[open] > .ef-panel {
+    animation: hoso-dialog-power 280ms var(--ef-mech) both;
+  }
+
+  .ef-dialog.hoso-dialog[open]::backdrop {
+    animation: hoso-fade-in 200ms linear both;
+  }
+
+  .ef-dialog.hoso-dialog.is-closing > .ef-panel {
+    animation: hoso-dialog-shut 180ms var(--ef-mech) both;
+  }
+
+  .ef-dialog.hoso-dialog.is-closing::backdrop {
+    animation: hoso-fade-out 160ms linear both;
+  }
+}
+
+/* 弹窗内按钮至少 44px 高；关闭按钮 44×44 */
+.hoso-dialog .ef-btn {
+  min-height: 44px;
+  align-items: center;
+}
+
+.hoso-dialog .detail-close,
+.hoso-dialog .refresh-close {
+  flex: none;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.hoso-dialog .ef-btn:focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: -4px;
+}
+
+/* ---------- 详情弹窗 ---------- */
+
+.detail-head,
+.refresh-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.95rem 1rem 0.6rem 1.25rem;
+}
+
+.hoso-dialog .detail-eyebrow,
+.hoso-dialog .refresh-eyebrow {
+  margin: 0;
+  min-width: 0;
+  color: var(--ef-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.hoso-dialog .detail-scroll {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-areas:
+    'cover heading'
+    'cover fields'
+    'aliases aliases'
+    'desc desc'
+    'actions actions';
+  align-items: start;
+  column-gap: 1.5rem;
+  min-height: 0;
+  padding: 0.25rem 1.25rem 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ef-rule) transparent;
+}
+
+.detail-cover {
+  grid-area: cover;
+  min-width: 0;
+}
+
+.detail-heading {
+  grid-area: heading;
+  min-width: 0;
+}
+
+.hoso-dialog .detail-title {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.hoso-dialog .detail-native {
+  margin: 0.4rem 0 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--ef-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.hoso-dialog .detail-romaji {
+  margin: 0.15rem 0 0;
+  font-family: var(--ef-font-ui);
+  font-size: 0.8rem;
+  font-stretch: var(--ef-wide);
+  line-height: 1.5;
+  color: var(--ef-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.detail-tri {
+  margin-top: 0.65rem;
+}
+
+.hoso-dialog .detail-fields {
+  grid-area: fields;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.5rem 1.25rem;
+  margin: 0.85rem 0 0;
+  padding: 0;
+}
+
+.detail-field {
+  min-width: 0;
+}
+
+.detail-field dt {
+  font-family: var(--ef-font-ui);
+  font-size: 0.66rem;
+  font-stretch: var(--ef-wider);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.5;
+  color: var(--ef-ink-2);
+}
+
+.hoso-dialog .detail-field dd {
+  margin: 0.12rem 0 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+}
+
+.detail-field dd .ef-state {
+  font-family: var(--ef-font-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.detail-field-sep {
+  color: var(--ef-ink-2);
+}
+
+.hoso-dialog .detail-aliases {
+  grid-area: aliases;
+  margin: 0.7rem 0 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.8rem;
+  line-height: 1.65;
+  color: var(--ef-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.detail-inline-label {
+  font-family: var(--ef-font-text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--ef-ink);
+}
+
+.hoso-dialog .detail-desc {
+  grid-area: desc;
+  margin-top: 0.95rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--ef-rule);
+}
+
+.hoso-dialog .detail-desc > .detail-inline-label {
+  margin: 0;
+}
+
+.hoso-dialog .detail-desc-text {
+  margin: 0.35rem 0 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.95rem;
+  line-height: 1.8;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.hoso-dialog .detail-actions {
+  grid-area: actions;
+  justify-content: flex-end;
+  margin-top: 0.95rem;
+  padding-right: calc(1.6rem * var(--ef-cut-k));
+}
+
+.detail-link,
+.detail-close-btn {
+  min-height: 44px;
+  justify-content: center;
+}
+
+@media (max-width: 719px) {
+  .hoso-dialog .detail-scroll {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+
+  .hoso-dialog .detail-title {
+    font-size: 1.4rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .detail-dialog {
+    width: calc(100vw - 1.5rem);
+  }
+
+  .hoso-dialog .detail-head {
+    padding: 0.9rem 0.85rem 0.55rem 1rem;
+  }
+
+  .hoso-dialog .detail-scroll {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    grid-template-areas:
+      'cover heading'
+      'fields fields'
+      'aliases aliases'
+      'desc desc'
+      'actions actions';
+    column-gap: 0.9rem;
+    padding: 0.25rem 1rem 0;
+  }
+
+  .hoso-dialog .detail-title {
+    font-size: 1.35rem;
+  }
+
+  .hoso-dialog .detail-fields {
+    margin-top: 0.25rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hoso-dialog .detail-actions {
+    justify-content: flex-start;
+    padding-right: calc(1.6rem * var(--ef-cut-k));
+  }
+}
+
+/* ---------- 更新弹窗 ---------- */
+
+.hoso-dialog .refresh-scroll {
+  min-height: 0;
+  padding: 0.25rem 1.25rem 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ef-rule) transparent;
+}
+
+.refresh-facts {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--ef-rule);
+}
+
+.refresh-fact {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--ef-rule);
+}
+
+.refresh-fact dt {
+  font-family: var(--ef-font-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ef-ink-2);
+  white-space: nowrap;
+}
+
+.hoso-dialog .refresh-fact dd {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--ef-font-ui);
+  font-size: 0.8rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+}
+
+.refresh-working,
+.refresh-success,
+.refresh-error,
+.refresh-idle,
+.refresh-auth {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.95rem;
+}
+
+.hoso-dialog .refresh-actions {
+  margin: 0.3rem 0 0;
+  justify-content: flex-end;
+  padding-right: calc(1.6rem * var(--ef-cut-k));
+}
+
+.hoso-dialog .refresh-actions > .ef-btn {
+  min-height: 44px;
+  justify-content: center;
+}
+
+.hoso-dialog .refresh-error-notice,
+.hoso-dialog .refresh-auth-error,
+.hoso-dialog .refresh-cooldown {
+  margin: 0;
+}
+
+.hoso-dialog .refresh-error-meta,
+.hoso-dialog .refresh-token-hint {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.8rem;
+  line-height: 1.65;
+  color: var(--ef-ink-2);
+}
+
+.hoso-dialog .refresh-retry-cooldown {
+  margin: 0;
+  font-family: var(--ef-font-ui);
+  font-size: 0.78rem;
+  font-stretch: var(--ef-wide);
+  line-height: 1.5;
+  color: var(--ef-ink-2);
+}
+
+.hoso-dialog .refresh-success-summary {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1.5;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+}
+
+.hoso-dialog .refresh-source {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.82rem;
+  line-height: 1.65;
+  color: var(--ef-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.hoso-dialog .refresh-auth .field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.hoso-dialog .refresh-auth .field > span {
+  font-family: var(--ef-font-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ef-ink);
+}
+
+.hoso-dialog .refresh-token {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--ef-rule);
+  background: var(--ef-panel);
+  color: var(--ef-ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.hoso-dialog .refresh-token:hover {
+  border-color: var(--ef-ink-2);
+}
+
+.hoso-dialog .refresh-token:focus-visible {
+  border-color: var(--ef-ink);
+  outline: 2px solid var(--ef-trace);
+  outline-offset: -1px;
+}
+
+.hoso-dialog .hoso-progress-text,
+.hoso-dialog .hoso-rm-only {
+  margin: 0;
+}
+
+.hoso-dialog .hoso-progress-text {
+  color: var(--ef-ink);
+}
+
+.hoso-dialog .refresh-working .hoso-rm-only {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hoso-dialog .refresh-working .hoso-rm-only {
+    display: block;
+  }
+}
