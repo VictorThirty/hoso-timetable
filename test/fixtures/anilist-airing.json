@@ -1,0 +1,808 @@
+{
+  "__fixture": "测试数据：仅用于离线测试夹具，非真实排期/上游数据。",
+  "data": {
+    "Page": {
+      "pageInfo": {
+        "hasNextPage": false
+      },
+      "airingSchedules": [
+        {
+          "id": 1001,
+          "mediaId": 101,
+          "episode": 1,
+          "airingAt": 1797177600,
+          "media": {
+            "id": 101,
+            "idMal": 52000,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Kusuriya no Hitorigoto",
+              "native": "薬屋のひとりごと",
+              "english": "The Apothecary Diaries"
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx101.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx101.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/101",
+            "description": "<p>宫廷药师<b>猫猫</b>解决宫中谜案。<br>测试数据 &amp; 简介 &#x4e2d;</p>",
+            "genres": [
+              "Mystery",
+              "Drama"
+            ],
+            "episodes": 24,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 84,
+            "popularity": 300000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "OLM"
+                },
+                {
+                  "name": "TOHO animation"
+                },
+                {
+                  "name": "OLM"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1002,
+          "mediaId": 102,
+          "episode": 2,
+          "airingAt": 1797181200,
+          "media": {
+            "id": 102,
+            "idMal": 52002,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Yunīku Sakuhin",
+              "native": "ユニーク作品",
+              "english": "Unique Work"
+            },
+            "coverImage": {
+              "extraLarge": null,
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx102.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/102",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Comedy",
+              "Slice of Life"
+            ],
+            "episodes": 12,
+            "duration": 23,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 76,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 4
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室A"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1003,
+          "mediaId": 103,
+          "episode": 1,
+          "airingAt": 1797184800,
+          "media": {
+            "id": 103,
+            "idMal": 52003,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Dōmei Sakuhin",
+              "native": "同名作品",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx103.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx103.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/103",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Action"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 70,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 5
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室B"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1004,
+          "mediaId": 104,
+          "episode": 1,
+          "airingAt": 1797188400,
+          "media": {
+            "id": 104,
+            "idMal": 52004,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Dōmei Sakuhin II",
+              "native": "同名作品",
+              "english": "Same Name"
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx104.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx104.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/104",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Action"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 71,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 5
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室B"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1005,
+          "mediaId": 105,
+          "episode": 5,
+          "airingAt": 1797192000,
+          "media": {
+            "id": 105,
+            "idMal": 52005,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Niba Sakuhin",
+              "native": "二場作品",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx105.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx105.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/105",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Mecha",
+              "Sci-Fi"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1006,
+          "mediaId": 105,
+          "episode": 6,
+          "airingAt": 1797195600,
+          "media": {
+            "id": 105,
+            "idMal": 52005,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Niba Sakuhin",
+              "native": "二場作品",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx105.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx105.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/105",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Mecha",
+              "Sci-Fi"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1007,
+          "mediaId": 106,
+          "episode": null,
+          "airingAt": 1797199200,
+          "media": {
+            "id": 106,
+            "idMal": 52006,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Kara Kashuu Sakuhin",
+              "native": "空话数作品",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx106.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx106.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/106",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Slice of Life"
+            ],
+            "episodes": 12,
+            "duration": null,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1008,
+          "mediaId": 107,
+          "episode": 0,
+          "airingAt": 1797202800,
+          "media": {
+            "id": 107,
+            "idMal": 52007,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Dai Zero Wa Sakuhin",
+              "native": "第零话作品",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx107.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx107.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/107",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Comedy"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": null,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1009,
+          "mediaId": 108,
+          "episode": 1,
+          "airingAt": 1797206400,
+          "media": {
+            "id": 108,
+            "idMal": 52008,
+            "type": "ANIME",
+            "isAdult": true,
+            "title": {
+              "romaji": "Adult Work",
+              "native": "成人向け作品",
+              "english": "Adult Work"
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx108.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx108.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/108",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Ecchi"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1010,
+          "mediaId": 109,
+          "episode": 1,
+          "airingAt": 1797210000,
+          "media": {
+            "id": 109,
+            "idMal": 52009,
+            "type": "MANGA",
+            "isAdult": false,
+            "title": {
+              "romaji": "Manga Work",
+              "native": "漫画作品",
+              "english": "Manga Work"
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx109.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx109.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/109",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Action"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1011,
+          "mediaId": 110,
+          "episode": 1,
+          "airingAt": 1797782400,
+          "media": {
+            "id": 110,
+            "idMal": 52010,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Shuusho Sotogai",
+              "native": "周末边界外作品",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx110.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx110.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/110",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Drama"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1012,
+          "mediaId": 111,
+          "episode": 3,
+          "airingAt": 1797213600,
+          "media": {
+            "id": 111,
+            "idMal": 52011,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Unknown Format",
+              "native": "未知格式作品",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "http://s4.anilist.co/a.jpg",
+              "large": "https://evil.test/b.jpg"
+            },
+            "siteUrl": "javascript:alert(1)",
+            "description": "<p>未知格式作品<br>第二行 &amp; 实体</p>",
+            "genres": [
+              "Action",
+              "X-Genre",
+              "Action",
+              "Slice of Life"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "X-UNKNOWN",
+            "status": "WEIRD_STATUS",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 6
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室C"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1013,
+          "mediaId": 112,
+          "episode": 4,
+          "airingAt": 1797217200,
+          "media": {
+            "id": 112,
+            "idMal": 52012,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Kiken na Koshiki Saito",
+              "native": "危険な公式サイト",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx112.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx112.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/112",
+            "description": "<p>危险官网作品（测试数据）。</p>",
+            "genres": [
+              "Drama"
+            ],
+            "episodes": 0,
+            "duration": -3,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": -5,
+            "popularity": 1000,
+            "season": null,
+            "seasonYear": null,
+            "startDate": {
+              "year": 2026
+            },
+            "studios": {
+              "nodes": []
+            }
+          }
+        },
+        {
+          "id": 1014,
+          "mediaId": 113,
+          "episode": 1,
+          "airingAt": 1797220800,
+          "media": {
+            "id": 113,
+            "idMal": 52013,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Romaji Only Work",
+              "native": "",
+              "english": "English Only"
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx113.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx113.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/113",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Action"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1015,
+          "mediaId": 114,
+          "episode": 1,
+          "airingAt": 1797224400,
+          "media": null
+        },
+        {
+          "id": 1016,
+          "mediaId": 115,
+          "episode": 1,
+          "airingAt": 1797228000,
+          "media": {
+            "id": 115,
+            "idMal": 52015,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": null,
+              "native": null,
+              "english": "English Title Only"
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx115.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx115.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/115",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Drama"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1017,
+          "mediaId": 116,
+          "episode": 1,
+          "airingAt": 1797231600,
+          "media": {
+            "id": 116,
+            "idMal": 52016,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "",
+              "native": "",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx116.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx116.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/116",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Drama"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 1001,
+          "mediaId": 199,
+          "episode": 1,
+          "airingAt": 1797235200,
+          "media": {
+            "id": 199,
+            "idMal": 52099,
+            "type": "ANIME",
+            "isAdult": false,
+            "title": {
+              "romaji": "Duplicate Row",
+              "native": "重复行作品",
+              "english": null
+            },
+            "coverImage": {
+              "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx199.jpg",
+              "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx199.jpg"
+            },
+            "siteUrl": "https://anilist.co/anime/199",
+            "description": "<p>测试数据：默认条目简介。</p>",
+            "genres": [
+              "Drama"
+            ],
+            "episodes": 12,
+            "duration": 24,
+            "format": "TV",
+            "status": "RELEASING",
+            "averageScore": 75,
+            "popularity": 1000,
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 3
+            },
+            "studios": {
+              "nodes": [
+                {
+                  "name": "工作室"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

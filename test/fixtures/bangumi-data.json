@@ -1,0 +1,2216 @@
+{
+  "__fixture": "测试数据：仅用于离线测试夹具，非真实排期/上游数据。",
+  "items": [
+    {
+      "title": "薬屋のひとりごと",
+      "titleTranslate": {
+        "zh-Hans": [
+          "药屋少女的呢喃",
+          "药屋少女的独语"
+        ],
+        "zh-Hant": [
+          "藥屋少女的呢喃"
+        ],
+        "en": [
+          "The Apothecary Diaries"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/kusuriya",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "40001"
+        },
+        {
+          "site": "aniList",
+          "id": "101"
+        }
+      ]
+    },
+    {
+      "title": "ユニーク作品",
+      "titleTranslate": {
+        "zh-Hans": [
+          "独特作品"
+        ],
+        "zh-Hant": [
+          "獨特作品"
+        ],
+        "en": [
+          "Unique Work"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/unique",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "40002"
+        }
+      ]
+    },
+    {
+      "title": "同名作品",
+      "titleTranslate": {},
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "40003"
+        }
+      ]
+    },
+    {
+      "title": "同名作品",
+      "titleTranslate": {},
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "40004"
+        }
+      ]
+    },
+    {
+      "title": "危険な公式サイト",
+      "titleTranslate": {
+        "zh-Hans": [
+          "危险官网作品"
+        ],
+        "zh-Hant": [
+          "危險官網作品"
+        ],
+        "en": [
+          "Dangerous Official Site"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "javascript:alert(1)",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "40005"
+        },
+        {
+          "site": "aniList",
+          "id": "112"
+        }
+      ]
+    },
+    {
+      "title": "異世界錬金術師の長き日々",
+      "titleTranslate": {
+        "zh-Hans": [
+          "转生成为异世界最强炼金术师的我在王立学院开启了悠闲自在的第二人生却意外卷入王国继承权争夺战与古老魔导书封印之谜的漫长冒险物语以及伙伴们的羁绊与告别"
+        ],
+        "en": [
+          "The Long Alchemy Chronicles"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "481001"
+        },
+        {
+          "site": "aniList",
+          "id": "810001"
+        }
+      ]
+    },
+    {
+      "title": "薬屋のひとりごと 二期",
+      "titleTranslate": {
+        "zh-Hans": [
+          "药屋少女的呢喃"
+        ],
+        "zh-Hant": [
+          "藥屋少女的呢喃"
+        ],
+        "en": [
+          "The Apothecary Diaries Season 2"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/kusuriya-season2",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "481002"
+        },
+        {
+          "site": "aniList",
+          "id": "810002"
+        }
+      ]
+    },
+    {
+      "title": "药屋少女的独语",
+      "titleTranslate": {
+        "zh-Hans": [
+          "药师少女独语"
+        ],
+        "zh-Hant": [
+          "藥師少女獨語"
+        ],
+        "en": [
+          "Apothecary Monologue"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/kusuriya-monologue",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "481003"
+        },
+        {
+          "site": "aniList",
+          "id": "810003"
+        }
+      ]
+    },
+    {
+      "title": "薬剤師の少女",
+      "titleTranslate": {
+        "zh-Hans": [
+          "药剂师少女",
+          "药屋的药剂师"
+        ],
+        "zh-Hant": [
+          "藥劑師少女"
+        ],
+        "en": [
+          "The Pharmacist Girl"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/yakuzaishi",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "481004"
+        },
+        {
+          "site": "aniList",
+          "id": "810004"
+        }
+      ]
+    },
+    {
+      "title": "原題 星轨回廊",
+      "titleTranslate": {
+        "zh-Hans": [
+          "星轨回廊"
+        ],
+        "en": [
+          "星轨回廊"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810005",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482000"
+        },
+        {
+          "site": "aniList",
+          "id": "810005"
+        }
+      ]
+    },
+    {
+      "title": "原題 苍蓝序曲",
+      "titleTranslate": {
+        "zh-Hans": [
+          "苍蓝序曲"
+        ],
+        "en": [
+          "苍蓝序曲"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810006",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482001"
+        },
+        {
+          "site": "aniList",
+          "id": "810006"
+        }
+      ]
+    },
+    {
+      "title": "原題 月下锻造师",
+      "titleTranslate": {
+        "zh-Hans": [
+          "月下锻造师"
+        ],
+        "en": [
+          "月下锻造师"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810007",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482002"
+        },
+        {
+          "site": "aniList",
+          "id": "810007"
+        }
+      ]
+    },
+    {
+      "title": "原題 银翼学园",
+      "titleTranslate": {
+        "zh-Hans": [
+          "银翼学园"
+        ],
+        "en": [
+          "银翼学园"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810008",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482003"
+        },
+        {
+          "site": "aniList",
+          "id": "810008"
+        }
+      ]
+    },
+    {
+      "title": "原題 雾都侦探社",
+      "titleTranslate": {
+        "zh-Hans": [
+          "雾都侦探社"
+        ],
+        "en": [
+          "雾都侦探社"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810009",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482004"
+        },
+        {
+          "site": "aniList",
+          "id": "810009"
+        }
+      ]
+    },
+    {
+      "title": "原題 云端牧歌",
+      "titleTranslate": {
+        "zh-Hans": [
+          "云端牧歌"
+        ],
+        "en": [
+          "云端牧歌"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810010",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482005"
+        },
+        {
+          "site": "aniList",
+          "id": "810010"
+        }
+      ]
+    },
+    {
+      "title": "原題 时序魔法使",
+      "titleTranslate": {
+        "zh-Hans": [
+          "时序魔法使"
+        ],
+        "en": [
+          "时序魔法使"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810011",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482006"
+        },
+        {
+          "site": "aniList",
+          "id": "810011"
+        }
+      ]
+    },
+    {
+      "title": "原題 钢铁花园",
+      "titleTranslate": {
+        "zh-Hans": [
+          "钢铁花园"
+        ],
+        "en": [
+          "钢铁花园"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810012",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482007"
+        },
+        {
+          "site": "aniList",
+          "id": "810012"
+        }
+      ]
+    },
+    {
+      "title": "原題 深海电台",
+      "titleTranslate": {
+        "zh-Hans": [
+          "深海电台"
+        ],
+        "en": [
+          "深海电台"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810013",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482008"
+        },
+        {
+          "site": "aniList",
+          "id": "810013"
+        }
+      ]
+    },
+    {
+      "title": "原題 樱色进行曲",
+      "titleTranslate": {
+        "zh-Hans": [
+          "樱色进行曲"
+        ],
+        "en": [
+          "樱色进行曲"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810014",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482009"
+        },
+        {
+          "site": "aniList",
+          "id": "810014"
+        }
+      ]
+    },
+    {
+      "title": "原題 雪原守望者",
+      "titleTranslate": {
+        "zh-Hans": [
+          "雪原守望者"
+        ],
+        "en": [
+          "雪原守望者"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810015",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482010"
+        },
+        {
+          "site": "aniList",
+          "id": "810015"
+        }
+      ]
+    },
+    {
+      "title": "原題 琥珀图书馆",
+      "titleTranslate": {
+        "zh-Hans": [
+          "琥珀图书馆"
+        ],
+        "en": [
+          "琥珀图书馆"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810016",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482011"
+        },
+        {
+          "site": "aniList",
+          "id": "810016"
+        }
+      ]
+    },
+    {
+      "title": "原題 风铃工房",
+      "titleTranslate": {
+        "zh-Hans": [
+          "风铃工房"
+        ],
+        "en": [
+          "风铃工房"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810017",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482012"
+        },
+        {
+          "site": "aniList",
+          "id": "810017"
+        }
+      ]
+    },
+    {
+      "title": "原題 天穹棋士",
+      "titleTranslate": {
+        "zh-Hans": [
+          "天穹棋士"
+        ],
+        "en": [
+          "天穹棋士"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810018",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482013"
+        },
+        {
+          "site": "aniList",
+          "id": "810018"
+        }
+      ]
+    },
+    {
+      "title": "原題 潮汐炼金术",
+      "titleTranslate": {
+        "zh-Hans": [
+          "潮汐炼金术"
+        ],
+        "en": [
+          "潮汐炼金术"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810019",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482014"
+        },
+        {
+          "site": "aniList",
+          "id": "810019"
+        }
+      ]
+    },
+    {
+      "title": "原題 午夜咖啡厅",
+      "titleTranslate": {
+        "zh-Hans": [
+          "午夜咖啡厅"
+        ],
+        "en": [
+          "午夜咖啡厅"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810020",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482015"
+        },
+        {
+          "site": "aniList",
+          "id": "810020"
+        }
+      ]
+    },
+    {
+      "title": "原題 机械之心",
+      "titleTranslate": {
+        "zh-Hans": [
+          "机械之心"
+        ],
+        "en": [
+          "机械之心"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810021",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482016"
+        },
+        {
+          "site": "aniList",
+          "id": "810021"
+        }
+      ]
+    },
+    {
+      "title": "原題 玻璃温室",
+      "titleTranslate": {
+        "zh-Hans": [
+          "玻璃温室"
+        ],
+        "en": [
+          "玻璃温室"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810022",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482017"
+        },
+        {
+          "site": "aniList",
+          "id": "810022"
+        }
+      ]
+    },
+    {
+      "title": "原題 银河邮差",
+      "titleTranslate": {
+        "zh-Hans": [
+          "银河邮差"
+        ],
+        "en": [
+          "银河邮差"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810023",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482018"
+        },
+        {
+          "site": "aniList",
+          "id": "810023"
+        }
+      ]
+    },
+    {
+      "title": "原題 荒野巡礼",
+      "titleTranslate": {
+        "zh-Hans": [
+          "荒野巡礼"
+        ],
+        "en": [
+          "荒野巡礼"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810024",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482019"
+        },
+        {
+          "site": "aniList",
+          "id": "810024"
+        }
+      ]
+    },
+    {
+      "title": "原題 琉璃剑舞",
+      "titleTranslate": {
+        "zh-Hans": [
+          "琉璃剑舞"
+        ],
+        "en": [
+          "琉璃剑舞"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810025",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482020"
+        },
+        {
+          "site": "aniList",
+          "id": "810025"
+        }
+      ]
+    },
+    {
+      "title": "原題 白塔钟声",
+      "titleTranslate": {
+        "zh-Hans": [
+          "白塔钟声"
+        ],
+        "en": [
+          "白塔钟声"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810026",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482021"
+        },
+        {
+          "site": "aniList",
+          "id": "810026"
+        }
+      ]
+    },
+    {
+      "title": "原題 夏日烟火部",
+      "titleTranslate": {
+        "zh-Hans": [
+          "夏日烟火部"
+        ],
+        "en": [
+          "夏日烟火部"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810027",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482022"
+        },
+        {
+          "site": "aniList",
+          "id": "810027"
+        }
+      ]
+    },
+    {
+      "title": "原題 纸飞机侦探团",
+      "titleTranslate": {
+        "zh-Hans": [
+          "纸飞机侦探团"
+        ],
+        "en": [
+          "纸飞机侦探团"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810028",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482023"
+        },
+        {
+          "site": "aniList",
+          "id": "810028"
+        }
+      ]
+    },
+    {
+      "title": "原題 星轨回廊 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "星轨回廊 外传"
+        ],
+        "en": [
+          "星轨回廊 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810029",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482024"
+        },
+        {
+          "site": "aniList",
+          "id": "810029"
+        }
+      ]
+    },
+    {
+      "title": "原題 苍蓝序曲 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "苍蓝序曲 外传"
+        ],
+        "en": [
+          "苍蓝序曲 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810030",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482025"
+        },
+        {
+          "site": "aniList",
+          "id": "810030"
+        }
+      ]
+    },
+    {
+      "title": "原題 月下锻造师 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "月下锻造师 外传"
+        ],
+        "en": [
+          "月下锻造师 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810031",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482026"
+        },
+        {
+          "site": "aniList",
+          "id": "810031"
+        }
+      ]
+    },
+    {
+      "title": "原題 银翼学园 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "银翼学园 外传"
+        ],
+        "en": [
+          "银翼学园 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810032",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482027"
+        },
+        {
+          "site": "aniList",
+          "id": "810032"
+        }
+      ]
+    },
+    {
+      "title": "原題 雾都侦探社 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "雾都侦探社 外传"
+        ],
+        "en": [
+          "雾都侦探社 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810033",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482028"
+        },
+        {
+          "site": "aniList",
+          "id": "810033"
+        }
+      ]
+    },
+    {
+      "title": "原題 云端牧歌 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "云端牧歌 外传"
+        ],
+        "en": [
+          "云端牧歌 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810034",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482029"
+        },
+        {
+          "site": "aniList",
+          "id": "810034"
+        }
+      ]
+    },
+    {
+      "title": "原題 时序魔法使 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "时序魔法使 外传"
+        ],
+        "en": [
+          "时序魔法使 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810035",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482030"
+        },
+        {
+          "site": "aniList",
+          "id": "810035"
+        }
+      ]
+    },
+    {
+      "title": "原題 钢铁花园 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "钢铁花园 外传"
+        ],
+        "en": [
+          "钢铁花园 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810036",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482031"
+        },
+        {
+          "site": "aniList",
+          "id": "810036"
+        }
+      ]
+    },
+    {
+      "title": "原題 深海电台 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "深海电台 外传"
+        ],
+        "en": [
+          "深海电台 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810037",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482032"
+        },
+        {
+          "site": "aniList",
+          "id": "810037"
+        }
+      ]
+    },
+    {
+      "title": "原題 樱色进行曲 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "樱色进行曲 外传"
+        ],
+        "en": [
+          "樱色进行曲 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810038",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482033"
+        },
+        {
+          "site": "aniList",
+          "id": "810038"
+        }
+      ]
+    },
+    {
+      "title": "原題 雪原守望者 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "雪原守望者 外传"
+        ],
+        "en": [
+          "雪原守望者 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810039",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482034"
+        },
+        {
+          "site": "aniList",
+          "id": "810039"
+        }
+      ]
+    },
+    {
+      "title": "原題 琥珀图书馆 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "琥珀图书馆 外传"
+        ],
+        "en": [
+          "琥珀图书馆 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810040",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482035"
+        },
+        {
+          "site": "aniList",
+          "id": "810040"
+        }
+      ]
+    },
+    {
+      "title": "原題 风铃工房 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "风铃工房 外传"
+        ],
+        "en": [
+          "风铃工房 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810041",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482036"
+        },
+        {
+          "site": "aniList",
+          "id": "810041"
+        }
+      ]
+    },
+    {
+      "title": "原題 天穹棋士 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "天穹棋士 外传"
+        ],
+        "en": [
+          "天穹棋士 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810042",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482037"
+        },
+        {
+          "site": "aniList",
+          "id": "810042"
+        }
+      ]
+    },
+    {
+      "title": "原題 潮汐炼金术 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "潮汐炼金术 外传"
+        ],
+        "en": [
+          "潮汐炼金术 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810043",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482038"
+        },
+        {
+          "site": "aniList",
+          "id": "810043"
+        }
+      ]
+    },
+    {
+      "title": "原題 午夜咖啡厅 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "午夜咖啡厅 外传"
+        ],
+        "en": [
+          "午夜咖啡厅 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810044",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482039"
+        },
+        {
+          "site": "aniList",
+          "id": "810044"
+        }
+      ]
+    },
+    {
+      "title": "原題 机械之心 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "机械之心 外传"
+        ],
+        "en": [
+          "机械之心 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810045",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482040"
+        },
+        {
+          "site": "aniList",
+          "id": "810045"
+        }
+      ]
+    },
+    {
+      "title": "原題 玻璃温室 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "玻璃温室 外传"
+        ],
+        "en": [
+          "玻璃温室 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810046",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482041"
+        },
+        {
+          "site": "aniList",
+          "id": "810046"
+        }
+      ]
+    },
+    {
+      "title": "原題 银河邮差 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "银河邮差 外传"
+        ],
+        "en": [
+          "银河邮差 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810047",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482042"
+        },
+        {
+          "site": "aniList",
+          "id": "810047"
+        }
+      ]
+    },
+    {
+      "title": "原題 荒野巡礼 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "荒野巡礼 外传"
+        ],
+        "en": [
+          "荒野巡礼 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810048",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482043"
+        },
+        {
+          "site": "aniList",
+          "id": "810048"
+        }
+      ]
+    },
+    {
+      "title": "原題 琉璃剑舞 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "琉璃剑舞 外传"
+        ],
+        "en": [
+          "琉璃剑舞 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810049",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482044"
+        },
+        {
+          "site": "aniList",
+          "id": "810049"
+        }
+      ]
+    },
+    {
+      "title": "原題 白塔钟声 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "白塔钟声 外传"
+        ],
+        "en": [
+          "白塔钟声 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810050",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482045"
+        },
+        {
+          "site": "aniList",
+          "id": "810050"
+        }
+      ]
+    },
+    {
+      "title": "原題 夏日烟火部 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "夏日烟火部 外传"
+        ],
+        "en": [
+          "夏日烟火部 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810051",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482046"
+        },
+        {
+          "site": "aniList",
+          "id": "810051"
+        }
+      ]
+    },
+    {
+      "title": "原題 纸飞机侦探团 外传",
+      "titleTranslate": {
+        "zh-Hans": [
+          "纸飞机侦探团 外传"
+        ],
+        "en": [
+          "纸飞机侦探团 外传"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810052",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482047"
+        },
+        {
+          "site": "aniList",
+          "id": "810052"
+        }
+      ]
+    },
+    {
+      "title": "原題 星轨回廊：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "星轨回廊：序章"
+        ],
+        "en": [
+          "星轨回廊：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810053",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482048"
+        },
+        {
+          "site": "aniList",
+          "id": "810053"
+        }
+      ]
+    },
+    {
+      "title": "原題 苍蓝序曲：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "苍蓝序曲：序章"
+        ],
+        "en": [
+          "苍蓝序曲：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810054",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482049"
+        },
+        {
+          "site": "aniList",
+          "id": "810054"
+        }
+      ]
+    },
+    {
+      "title": "原題 月下锻造师：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "月下锻造师：序章"
+        ],
+        "en": [
+          "月下锻造师：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810055",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482050"
+        },
+        {
+          "site": "aniList",
+          "id": "810055"
+        }
+      ]
+    },
+    {
+      "title": "原題 银翼学园：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "银翼学园：序章"
+        ],
+        "en": [
+          "银翼学园：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810056",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482051"
+        },
+        {
+          "site": "aniList",
+          "id": "810056"
+        }
+      ]
+    },
+    {
+      "title": "原題 雾都侦探社：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "雾都侦探社：序章"
+        ],
+        "en": [
+          "雾都侦探社：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810057",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482052"
+        },
+        {
+          "site": "aniList",
+          "id": "810057"
+        }
+      ]
+    },
+    {
+      "title": "原題 云端牧歌：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "云端牧歌：序章"
+        ],
+        "en": [
+          "云端牧歌：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810058",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482053"
+        },
+        {
+          "site": "aniList",
+          "id": "810058"
+        }
+      ]
+    },
+    {
+      "title": "原題 时序魔法使：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "时序魔法使：序章"
+        ],
+        "en": [
+          "时序魔法使：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810059",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482054"
+        },
+        {
+          "site": "aniList",
+          "id": "810059"
+        }
+      ]
+    },
+    {
+      "title": "原題 钢铁花园：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "钢铁花园：序章"
+        ],
+        "en": [
+          "钢铁花园：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810060",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482055"
+        },
+        {
+          "site": "aniList",
+          "id": "810060"
+        }
+      ]
+    },
+    {
+      "title": "原題 深海电台：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "深海电台：序章"
+        ],
+        "en": [
+          "深海电台：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810061",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482056"
+        },
+        {
+          "site": "aniList",
+          "id": "810061"
+        }
+      ]
+    },
+    {
+      "title": "原題 樱色进行曲：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "樱色进行曲：序章"
+        ],
+        "en": [
+          "樱色进行曲：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810062",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482057"
+        },
+        {
+          "site": "aniList",
+          "id": "810062"
+        }
+      ]
+    },
+    {
+      "title": "原題 雪原守望者：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "雪原守望者：序章"
+        ],
+        "en": [
+          "雪原守望者：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810063",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482058"
+        },
+        {
+          "site": "aniList",
+          "id": "810063"
+        }
+      ]
+    },
+    {
+      "title": "原題 琥珀图书馆：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "琥珀图书馆：序章"
+        ],
+        "en": [
+          "琥珀图书馆：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810064",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482059"
+        },
+        {
+          "site": "aniList",
+          "id": "810064"
+        }
+      ]
+    },
+    {
+      "title": "原題 风铃工房：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "风铃工房：序章"
+        ],
+        "en": [
+          "风铃工房：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810065",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482060"
+        },
+        {
+          "site": "aniList",
+          "id": "810065"
+        }
+      ]
+    },
+    {
+      "title": "原題 天穹棋士：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "天穹棋士：序章"
+        ],
+        "en": [
+          "天穹棋士：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810066",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482061"
+        },
+        {
+          "site": "aniList",
+          "id": "810066"
+        }
+      ]
+    },
+    {
+      "title": "原題 潮汐炼金术：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "潮汐炼金术：序章"
+        ],
+        "en": [
+          "潮汐炼金术：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810067",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482062"
+        },
+        {
+          "site": "aniList",
+          "id": "810067"
+        }
+      ]
+    },
+    {
+      "title": "原題 午夜咖啡厅：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "午夜咖啡厅：序章"
+        ],
+        "en": [
+          "午夜咖啡厅：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810068",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482063"
+        },
+        {
+          "site": "aniList",
+          "id": "810068"
+        }
+      ]
+    },
+    {
+      "title": "原題 机械之心：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "机械之心：序章"
+        ],
+        "en": [
+          "机械之心：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810069",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482064"
+        },
+        {
+          "site": "aniList",
+          "id": "810069"
+        }
+      ]
+    },
+    {
+      "title": "原題 玻璃温室：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "玻璃温室：序章"
+        ],
+        "en": [
+          "玻璃温室：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810070",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482065"
+        },
+        {
+          "site": "aniList",
+          "id": "810070"
+        }
+      ]
+    },
+    {
+      "title": "原題 银河邮差：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "银河邮差：序章"
+        ],
+        "en": [
+          "银河邮差：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810071",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482066"
+        },
+        {
+          "site": "aniList",
+          "id": "810071"
+        }
+      ]
+    },
+    {
+      "title": "原題 荒野巡礼：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "荒野巡礼：序章"
+        ],
+        "en": [
+          "荒野巡礼：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810072",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482067"
+        },
+        {
+          "site": "aniList",
+          "id": "810072"
+        }
+      ]
+    },
+    {
+      "title": "原題 琉璃剑舞：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "琉璃剑舞：序章"
+        ],
+        "en": [
+          "琉璃剑舞：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810073",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482068"
+        },
+        {
+          "site": "aniList",
+          "id": "810073"
+        }
+      ]
+    },
+    {
+      "title": "原題 白塔钟声：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "白塔钟声：序章"
+        ],
+        "en": [
+          "白塔钟声：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810074",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482069"
+        },
+        {
+          "site": "aniList",
+          "id": "810074"
+        }
+      ]
+    },
+    {
+      "title": "原題 夏日烟火部：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "夏日烟火部：序章"
+        ],
+        "en": [
+          "夏日烟火部：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810075",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482070"
+        },
+        {
+          "site": "aniList",
+          "id": "810075"
+        }
+      ]
+    },
+    {
+      "title": "原題 纸飞机侦探团：序章",
+      "titleTranslate": {
+        "zh-Hans": [
+          "纸飞机侦探团：序章"
+        ],
+        "en": [
+          "纸飞机侦探团：序章"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/810076",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "482071"
+        },
+        {
+          "site": "aniList",
+          "id": "810076"
+        }
+      ]
+    },
+    {
+      "title": "原題 午后茶会",
+      "titleTranslate": {
+        "zh-Hans": [
+          "午后茶会"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/820001",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483000"
+        },
+        {
+          "site": "aniList",
+          "id": "820001"
+        }
+      ]
+    },
+    {
+      "title": "原題 黄昏书店",
+      "titleTranslate": {
+        "zh-Hans": [
+          "黄昏书店"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/820002",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483001"
+        },
+        {
+          "site": "aniList",
+          "id": "820002"
+        }
+      ]
+    },
+    {
+      "title": "原題 星夜列车",
+      "titleTranslate": {
+        "zh-Hans": [
+          "星夜列车"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/820003",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483002"
+        },
+        {
+          "site": "aniList",
+          "id": "820003"
+        }
+      ]
+    },
+    {
+      "title": "二回放送の試験作品",
+      "titleTranslate": {
+        "zh-Hans": [
+          "双播试验作品"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/830001",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483003"
+        },
+        {
+          "site": "aniList",
+          "id": "830001"
+        }
+      ]
+    },
+    {
+      "title": "話数未定の作品",
+      "titleTranslate": {
+        "zh-Hans": [
+          "集数未定作品"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/830002",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483004"
+        },
+        {
+          "site": "aniList",
+          "id": "830002"
+        }
+      ]
+    },
+    {
+      "title": "零話特別編",
+      "titleTranslate": {
+        "zh-Hans": [
+          "零话特别篇"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/830003",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483005"
+        },
+        {
+          "site": "aniList",
+          "id": "830003"
+        }
+      ]
+    },
+    {
+      "title": "雪国の旅人",
+      "titleTranslate": {
+        "zh-Hans": [
+          "雪国旅人"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/840001",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483006"
+        },
+        {
+          "site": "aniList",
+          "id": "840001"
+        }
+      ]
+    },
+    {
+      "title": "旧日の時計塔",
+      "titleTranslate": {
+        "zh-Hans": [
+          "旧日钟楼"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/840002",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483007"
+        },
+        {
+          "site": "aniList",
+          "id": "840002"
+        }
+      ]
+    },
+    {
+      "title": "冬夜の便り",
+      "titleTranslate": {
+        "zh-Hans": [
+          "冬夜信笺"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/840003",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483008"
+        },
+        {
+          "site": "aniList",
+          "id": "840003"
+        }
+      ]
+    },
+    {
+      "title": "新たな週の始まり",
+      "titleTranslate": {
+        "zh-Hans": [
+          "新周启程"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/850001",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483009"
+        },
+        {
+          "site": "aniList",
+          "id": "850001"
+        }
+      ]
+    },
+    {
+      "title": "朝焼けの契約",
+      "titleTranslate": {
+        "zh-Hans": [
+          "晨光契约"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/850002",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483010"
+        },
+        {
+          "site": "aniList",
+          "id": "850002"
+        }
+      ]
+    },
+    {
+      "title": "冬の木霊",
+      "titleTranslate": {
+        "zh-Hans": [
+          "冬日回声"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/850003",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483011"
+        },
+        {
+          "site": "aniList",
+          "id": "850003"
+        }
+      ]
+    },
+    {
+      "title": "終章の列車",
+      "titleTranslate": {
+        "zh-Hans": [
+          "终章列车"
+        ]
+      },
+      "type": "tv",
+      "lang": "ja",
+      "officialSite": "https://example.com/anime/850004",
+      "sites": [
+        {
+          "site": "bangumi",
+          "id": "483012"
+        },
+        {
+          "site": "aniList",
+          "id": "850004"
+        }
+      ]
+    }
+  ]
+}
