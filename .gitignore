@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist.next/
+dist.prev/
+.dev-data/
+test-results/
+playwright-report/
+.env

@@ -1,0 +1,51 @@
+{
+  "name": "hoso-timetable",
+  "version": "0.1.0",
+  "private": true,
+  "description": "个人当季新番周表（北京时间放送表）",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c yellow,cyan \"npm run dev:server\" \"npm run dev:web\"",
+    "dev:server": "node server/index.js --port 8788 --data-dir .dev-data --dev-api",
+    "dev:web": "vite --port 5173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "build:next": "vite build --outDir dist.next --emptyOutDir",
+    "start": "node server/index.js",
+    "refresh": "node server/cli-refresh.js",
+    "doctor": "node server/cli-doctor.js",
+    "test": "node --test",
+    "test:e2e": "npm run build && playwright test",
+    "test:live": "node tests/live/live-smoke.mjs",
+    "verify": "npm run typecheck && npm test && npm run build",
+    "service:install": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1",
+    "service:uninstall": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/uninstall-windows.ps1",
+    "service:status": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/service-status.ps1",
+    "service:start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/service-control.ps1 -Action start",
+    "service:stop": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/service-control.ps1 -Action stop"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans-sc": "~5.3.2",
+    "@fontsource-variable/saira": "~5.3.1",
+    "ajv": "~8.20.0",
+    "bangumi-data": "~0.3.241",
+    "compression": "~1.8.2",
+    "express": "~5.3.0",
+    "react": "~19.3.1",
+    "react-dom": "~19.3.1",
+    "undici": "~8.14.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "~1.66.1",
+    "@types/node": "~22.20.8",
+    "@types/react": "~19.3.4",
+    "@types/react-dom": "~19.3.0",
+    "@vitejs/plugin-react": "~6.3.1",
+    "concurrently": "~10.1.0",
+    "typescript": "~7.1.2",
+    "vite": "~8.4.4"
+  }
+}
