@@ -13,6 +13,12 @@ import { getBeijingWeekday, secondsToBeijingSlot } from '../shared/time.js';
 type Theme = 'light' | 'dark';
 type NextMode = 'next' | 'airing' | 'all-aired' | 'empty-week';
 
+interface NextTracker {
+  mode: NextMode;
+  /** 该时刻“下一部”主条目的开播时刻（Unix 秒）；无主条目为 null。 */
+  primaryAt: number | null;
+}
+
 const THEME_STORAGE_KEY = 'hoso-theme';
 
 function readInitialTheme(): Theme {
@@ -36,7 +42,7 @@ function applyTheme(theme: Theme, persist: boolean): void {
  * 应用根组件（Task 8）：命令栏、三色条、首屏大字、今日看板与七日轨。
  * - 用一次 getSchedule() 的 ready 200 渲染四块；其余状态（skeleton/preparing/失败/轮询）由 Task 10 控制器接管。
  * - 偏移校正：offsetMs = Date.parse(serverNow) - 收到响应时的本机时刻；全页单一 useNow。
- * - 页面只有这一个隐藏的 role="status" aria-live="polite"，切日与“下一部”状态种类翻转时更新，不每秒改。
+ * - 页面只有这一个隐藏的 role="status" aria-live="polite"，切日与“下一部”开播时更新，不每秒改。
  */
 export default function App() {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
@@ -46,7 +52,7 @@ export default function App() {
   const [dayChoice, setDayChoice] = useState<Weekday | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
   const explicitThemeRef = useRef(false);
-  const previousModeRef = useRef<NextMode | null>(null);
+  const nextTrackerRef = useRef<NextTracker | null>(null);
 
   const nowMs = useNow(offsetMs);
 
@@ -114,25 +120,35 @@ export default function App() {
   const today = weekDays[todayWeekday - 1] ?? weekDays[0] ?? null;
   const selectedDay: Weekday = dayChoice ?? todayWeekday;
 
-  // “下一部”状态种类翻转（next → airing / airing → all-aired 等）只播报一次，不读秒。
+  // “下一部”开播播报：以上一时刻真实的 next 主条目（airingAt）为准。
+  // 当它的开播时刻被跨过（nowMs >= airingAt）时，播报一次该条目的北京时间开播；
+  // 不论下一帧仍为 next（后面还有场次，mode 不变）还是变成 airing（正在播出可能是另一条更早结束的场次），
+  // 都只用上一主条目的时间播报一次；播报后立即把跟踪器更新到当前视图，因此不会每秒重复。
+  // 不播报 ended / all-aired / empty-week，除非能归因于上一主条目的真实开播跨越。
   const nextView = data ? buildNextUpView(data.items, nowMs) : null;
   const nextMode = nextView?.mode ?? null;
   const nextPrimaryAt = nextView?.primary?.airingAt ?? null;
   useEffect(() => {
     if (nextMode === null) return;
-    const previous = previousModeRef.current;
-    previousModeRef.current = nextMode;
-    if (previous === null || previous === nextMode) return;
-    if (nextMode === 'airing' && nextPrimaryAt !== null) {
-      const slot = secondsToBeijingSlot(nextPrimaryAt);
+    const previous = nextTrackerRef.current;
+    const crossed =
+      previous !== null &&
+      previous.mode === 'next' &&
+      previous.primaryAt !== null &&
+      nowMs >= previous.primaryAt * 1000;
+    if (crossed && previous !== null && previous.primaryAt !== null) {
+      const slot = secondsToBeijingSlot(previous.primaryAt);
       setLiveMessage(`${slot.time} 的作品已开始播出`);
-    } else if (nextMode === 'all-aired') {
-      setLiveMessage('本周更新已全部播出。');
-    } else if (nextMode === 'empty-week') {
-      setLiveMessage('本周没有记录到放送。');
     }
-    // nextMode 变化由 nextPrimaryAt 触发；同一种类内的每秒更新不会重复进入这里。
-  }, [nextMode, nextPrimaryAt]);
+    nextTrackerRef.current = {
+      mode: nextMode,
+      // 跨过开播后 next 主条目应已前进；若视图未变（异常/时钟回拨）则清空，避免重复播报同一条目。
+      primaryAt:
+        crossed && nextMode === 'next' && nextPrimaryAt === previous?.primaryAt
+          ? null
+          : nextPrimaryAt,
+    };
+  }, [nowMs, nextMode, nextPrimaryAt]);
 
   const handleSelectDay = useCallback(
     (day: Weekday) => {

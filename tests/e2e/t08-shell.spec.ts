@@ -5,7 +5,7 @@ import {
   makeRuntimeBody as makeRuntimeBodyRaw,
   makeScheduleDoc as makeScheduleDocRaw,
 } from '../../test/fixtures/schedule-fixtures.js';
-import type { ScheduleResponse } from '../../src/types';
+import type { ScheduleItem, ScheduleResponse } from '../../src/types';
 
 // 夹具 JS 工厂的 nowIso 默认参数会被 TS 推断为单一字面量；E2E 需要任意 nowIso，故收窄为显式签名。
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -20,6 +20,7 @@ const makeRuntimeBody = makeRuntimeBodyRaw as (
  * - [T08-SHELL] 1440 首屏四块、唯一 h1、七个日期按钮与下一部
  * - [T08-RAIL] 点周三后选中态与 live 播报更新、今天标记仍在周六
  * - [T08-BOARD-FALLBACK] 无未来有正在播出、全播完、空周三种看板句，不渲染下一部按钮
+ * - [T08-LIVE-START] 跨过下一部开播时刻播报一次：mode 仍为 next 与 next→airing 两种情况
  */
 
 const API_PATTERN = '**/api/schedule';
@@ -41,6 +42,31 @@ async function openShell(page: Page, body: unknown, nowIso: string): Promise<voi
   await mockSchedule(page, body);
   await page.goto('/');
   await expect(page.locator('h1')).toHaveText('本周放送');
+}
+
+/** 记录隐藏 live region 的每次实际文本变化（用于断言“只播报一次、不每秒改”）。 */
+async function watchLiveRegion(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const el = document.querySelector('[role="status"]');
+    if (!el) throw new Error('缺少 role="status" live region');
+    const store = window as unknown as { __hosoLive: string[] };
+    store.__hosoLive = [];
+    let last = el.textContent ?? '';
+    const observer = new MutationObserver(() => {
+      const current = el.textContent ?? '';
+      if (current !== last) {
+        last = current;
+        store.__hosoLive.push(current);
+      }
+    });
+    observer.observe(el, { childList: true, characterData: true, subtree: true });
+  });
+}
+
+async function readLiveSequence(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __hosoLive?: string[] }).__hosoLive ?? [],
+  );
 }
 
 function readyBody(nowIso: string = FIXTURE_NOWS.ready): ScheduleResponse {
@@ -324,4 +350,100 @@ test('[T08-BOARD-FALLBACK] 无未来有正在播出、全播完、空周三种�
     .locator('button[aria-pressed]')
     .evaluateAll((els) => els.map((el) => el.style.getPropertyValue('--bar').trim()));
   expect(emptyBars).toEqual(['0%', '0%', '0%', '0%', '0%', '0%', '0%']);
+});
+
+test('[T08-LIVE-START] 跨过下一部开播时刻播报一次（仍为 next 与转 airing 两种情况）', async ({
+  page,
+}) => {
+  const status = page.locator('[role="status"]');
+  const board = page.locator('.hoso-board');
+  const nextButton = page.locator('.hoso-next');
+  const beforeIso = '2026-12-19T19:29:59+08:00';
+  const afterIso = '2026-12-19T19:30:01+08:00';
+  const afterMs = Date.parse(afterIso);
+
+  // 情形 1：后面仍有场次（周日 10:00 等）→ 19:30 的下一部开播后 mode 仍为 next，主条目换成后面的场次
+  const ready = readyBody(beforeIso);
+  await openShell(page, ready, beforeIso);
+  const startItem = ready.items
+    .filter((item) => item.airingAt * 1000 > Date.parse(beforeIso))
+    .sort((a, b) => a.airingAt - b.airingAt)[0];
+  expect(startItem.time).toBe('19:30');
+  await expect(nextButton).toHaveAttribute(
+    'aria-label',
+    `下一部：${startItem.title}，周六 12.19 19:30 ${startItem.episode === null ? '集数未定' : `第 ${startItem.episode} 话`}，距开播约 1 分钟`,
+  );
+  await expect(status).toHaveText('');
+
+  await watchLiveRegion(page);
+  await page.clock.setFixedTime(new Date(afterIso));
+
+  // 播报的是被跨过的上一主条目（19:30），即使此时视图已切换到下一场
+  await expect(status).toHaveText('19:30 的作品已开始播出');
+  await expect(status).toHaveAttribute('aria-live', 'polite');
+  await expect(status).toHaveCSS('position', 'absolute');
+  await expect(board).toContainText('19:30:01');
+
+  const laterItem = ready.items
+    .filter((item) => item.airingAt * 1000 > afterMs)
+    .sort((a, b) => a.airingAt - b.airingAt)[0];
+  expect(laterItem.weekday).toBe(7);
+  expect(laterItem.date).toBe('2026-12-20');
+  expect(laterItem.time).toBe('10:00');
+  const laterMinutes = Math.ceil((laterItem.airingAt * 1000 - afterMs) / 60000);
+  await expect(nextButton).toHaveCount(1);
+  await expect(nextButton).toHaveAttribute(
+    'aria-label',
+    `下一部：${laterItem.title}，周日 12.20 10:00 ${laterItem.episode === null ? '集数未定' : `第 ${laterItem.episode} 话`}，距开播约 ${laterMinutes} 分钟`,
+  );
+
+  // 等过多个整秒，再推进时钟：live 只变过一次、不随秒改写
+  await page.waitForTimeout(2200);
+  expect(await readLiveSequence(page)).toEqual(['19:30 的作品已开始播出']);
+  await page.clock.setFixedTime(new Date('2026-12-19T19:30:05+08:00'));
+  await expect(board).toContainText('19:30:05');
+  await page.waitForTimeout(1200);
+  expect(await readLiveSequence(page)).toEqual(['19:30 的作品已开始播出']);
+  await expect(status).toHaveText('19:30 的作品已开始播出');
+
+  // 情形 2：无未来场次 → mode next→airing；正在播出中更早结束的是另一条 19:10 长场次，
+  // 仍应按上一主条目（19:30）播报，而不是按 airing 的新主条目（19:10）。
+  const doc = makeScheduleDoc({ name: 'ready' });
+  const satItems = (doc.items as ScheduleItem[]).filter((item) => item.date === '2026-12-19');
+  const startNext = { ...satItems.find((item) => item.time === '19:30')! };
+  const otherBase = satItems.find((item) => item.time === '18:30')!;
+  const earlierEnding: ScheduleItem = {
+    ...otherBase,
+    airingAt: Date.parse('2026-12-19T19:10:00+08:00') / 1000,
+    duration: 25, // 19:10–19:35 正在播出，且比 19:30 那条（19:30–19:52）更早结束
+    episode: 3,
+    weekday: 6,
+    date: '2026-12-19',
+    time: '19:10',
+  };
+  expect(startNext.duration).toBe(22);
+  expect(earlierEnding.title).not.toBe(startNext.title);
+  doc.items = [earlierEnding, startNext];
+  doc.meta.weekTotal = 2;
+  doc.meta.weekMediaTotal = 2;
+  doc.meta.dayCounts = [0, 0, 0, 0, 0, 2, 0];
+  const modeChangeBody = makeRuntimeBody(doc, { nowIso: beforeIso });
+
+  await openShell(page, modeChangeBody, beforeIso);
+  await expect(nextButton).toHaveCount(1);
+  await expect(nextButton).toContainText(startNext.title);
+  await expect(status).toHaveText('');
+
+  await watchLiveRegion(page);
+  await page.clock.setFixedTime(new Date(afterIso));
+
+  await expect(board).toContainText('正在播出');
+  await expect(board).toContainText(earlierEnding.title);
+  await expect(board).toContainText('剩余 04:59');
+  await expect(board.locator('button')).toHaveCount(0);
+  await expect(nextButton).toHaveCount(0);
+  await expect(status).toHaveText('19:30 的作品已开始播出');
+  await page.waitForTimeout(1400);
+  expect(await readLiveSequence(page)).toEqual(['19:30 的作品已开始播出']);
+  expect(await status.textContent()).not.toContain('19:10');
 });
