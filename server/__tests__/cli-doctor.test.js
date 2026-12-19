@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { loadConfig } from '../config.js';
+import { ProxyAgent } from 'undici';
 import { ERROR_MESSAGES, RefreshError } from '../lib/errors.js';
 import { createRefreshBudget } from '../lib/fetch-json.js';
 import { validateScheduleDoc } from '../lib/schema.js';
@@ -512,6 +513,84 @@ test('doctor 项与退出码：dist/数据目录空间/health/端口/AniList/jsD
   });
   assert.equal(failCode, 1);
   assert.ok(failErr.join('\n').includes('[FAIL]'));
+});
+
+test('doctor 默认 jsDelivr 探针在配置 proxyUrl 时把 ProxyAgent dispatcher 传给 HEAD 请求，未配置时不传', { timeout: 15000 }, async (t) => {
+  const tmp = makeTempDir(t, 'hoso-doctor-proxy-');
+  const dataDir = path.join(tmp, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const distDir = path.join(tmp, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
+
+  const config = loadConfig({ argv: ['--data-dir', dataDir], env: {}, platform: 'win32' });
+  config.distDir = distDir;
+  config.proxyUrl = 'http://user:pass@proxy.example:8080';
+
+  const captured = [];
+  const fakeFetch = async (url, init = {}) => {
+    captured.push({
+      url: String(url),
+      method: init.method,
+      dispatcher: init.dispatcher,
+      accept: init.headers?.Accept ?? init.headers?.accept,
+    });
+    return { status: 200, headers: new Headers({ date: 'Mon, 14 Dec 2026 11:00:00 GMT' }) };
+  };
+
+  // 不注入 probeJsDelivr：走默认探针；fetchImpl 只记录 HEAD 请求，不访问网络
+  const deps = {
+    platform: 'win32',
+    serviceInspector: async () => ({
+      platformSupported: true,
+      installState: true,
+      mainTask: true,
+      watchdogTask: true,
+      startupShortcut: false,
+    }),
+    probeHealth: async (cfg) => ({
+      state: 'response',
+      status: 200,
+      latencyMs: 3,
+      json: {
+        app: 'hoso-timetable',
+        version: APP_VERSION,
+        pid: process.pid,
+        port: cfg.port,
+        dataDir,
+        cache: { state: 'ok', generatedAt: '2026-12-14T11:00:00.000Z', weekStartDate: '2026-12-14', isStale: false },
+      },
+    }),
+    probeAniList: async () => ({ ok: true, latencyMs: 100, clockSkewMs: 0, dateHeader: 'Mon, 14 Dec 2026 11:00:00 GMT' }),
+    fetchImpl: fakeFetch,
+    freeBytes: 5 * 1024 * 1024 * 1024,
+    now: () => T0,
+  };
+
+  const proxied = await runDoctor(config, deps);
+  assert.equal(proxied.exitCode, 0);
+  const proxiedCheck = proxied.checks.find((check) => check.id === 'jsdelivr');
+  assert.equal(proxiedCheck.status, 'OK');
+  assert.ok(proxiedCheck.message.includes('代理'));
+  assert.equal(captured.length, 1);
+  assert.match(captured[0].url, /^https:\/\/cdn\.jsdelivr\.net\/npm\/bangumi-data@[^/]+\/dist\/data\.json$/);
+  assert.equal(captured[0].method, 'HEAD');
+  assert.ok(
+    captured[0].dispatcher instanceof ProxyAgent,
+    '配置 proxyUrl 时默认 jsDelivr 探测必须带 undici ProxyAgent dispatcher',
+  );
+  // 不泄露代理 URL/凭据
+  const serialized = JSON.stringify(proxied);
+  assert.ok(!serialized.includes('user:pass'));
+  assert.ok(!serialized.includes('proxy.example'));
+
+  // 未配置代理：不传 dispatcher
+  captured.length = 0;
+  const direct = await runDoctor({ ...config, proxyUrl: '' }, deps);
+  assert.equal(direct.exitCode, 0);
+  assert.equal(direct.checks.find((check) => check.id === 'jsdelivr').status, 'OK');
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0].dispatcher, undefined);
 });
 
 test('CLI refresh 探测到本服务时带 X-Hoso-Cli:1 POST 而不是直接写缓存且不触手动冷却；端口被陌生服务占用时退出 1', { timeout: 15000 }, async (t) => {

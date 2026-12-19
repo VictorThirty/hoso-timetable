@@ -118,15 +118,19 @@ async function defaultJsDelivrProbe(config, deps, nowFn) {
   const version = readBangumiVersion(config.projectRoot);
   const url = `https://cdn.jsdelivr.net/npm/bangumi-data@${encodeURIComponent(version)}/dist/data.json`;
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+  const { dispatcher } = createProxyDispatcher(config.proxyUrl ?? '');
   const startedAt = nowFn();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
-    const res = await fetchImpl(url, {
+    const init = {
       method: 'HEAD',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
-    });
+    };
+    // 配置代理时与 AniList 探针一致走 undici ProxyAgent；未启用时不传 dispatcher
+    if (dispatcher) init.dispatcher = dispatcher;
+    const res = await fetchImpl(url, init);
     const latencyMs = Math.max(0, nowFn() - startedAt);
     const status = typeof res.status === 'number' ? res.status : 0;
     let dateHeader = null;
