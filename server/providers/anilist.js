@@ -70,6 +70,15 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** 分页查询必须返回布尔 hasNextPage；缺失或非布尔一律 bad_payload，避免静默截断。 */
+function readHasNextPage(pageData) {
+  const pageInfo = pageData.pageInfo;
+  if (!isPlainObject(pageInfo) || typeof pageInfo.hasNextPage !== 'boolean') {
+    throw new RefreshError('bad_payload');
+  }
+  return pageInfo.hasNextPage;
+}
+
 function skewFromDateHeader(dateHeader, nowMs) {
   if (typeof dateHeader !== 'string' || dateHeader === '') return null;
   const parsed = Date.parse(dateHeader);
@@ -140,7 +149,7 @@ export function createAniListProvider({
         throw new RefreshError('bad_payload');
       }
       rawSchedules.push(...pageData.airingSchedules);
-      const hasNext = pageData.pageInfo.hasNextPage === true;
+      const hasNext = readHasNextPage(pageData);
       if (!hasNext) break;
       if (page === MAX_PAGES) {
         throw new RefreshError('payload_too_large');
@@ -181,7 +190,7 @@ export function createAniListProvider({
             ids.add(media.id);
           }
         }
-        const hasNext = pageData.pageInfo.hasNextPage === true;
+        const hasNext = readHasNextPage(pageData);
         if (!hasNext) break;
         if (page === MAX_PAGES) {
           throw new RefreshError('payload_too_large');

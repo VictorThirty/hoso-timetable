@@ -257,6 +257,54 @@ test('AniList 缺 data.Page 或 GraphQL errors 失败，绝不当作空周', asy
   );
 });
 
+test('AniList 分页 hasNextPage 缺失或非布尔一律 bad_payload，不静默截断', async () => {
+  const budget = () => createRefreshBudget(55_000, () => NOW);
+  const week = makeWeek();
+  const cases = [
+    { label: 'hasNextPage 缺失', pageInfo: {} },
+    { label: 'hasNextPage 为字符串', pageInfo: { hasNextPage: 'false' } },
+    { label: 'hasNextPage 为 null', pageInfo: { hasNextPage: null } },
+    { label: 'hasNextPage 为 0', pageInfo: { hasNextPage: 0 } },
+    { label: 'pageInfo 为 null', pageInfo: null },
+  ];
+
+  for (const { label, pageInfo } of cases) {
+    // 周查询：即使本页带有数据，也绝不当作“没有下一页”而静默截断
+    const weekStub = makeStub([
+      anilistResponse({
+        data: {
+          Page: {
+            pageInfo,
+            airingSchedules: [{ id: 1, mediaId: 10, airingAt: 1500, media: { id: 10 } }],
+          },
+        },
+      }),
+    ]);
+    const weekProvider = createAniListProvider({ fetchJson: weekStub.fetchJson, now: () => NOW });
+    await assert.rejects(
+      weekProvider.fetchWeekSchedule({ week, budget: budget() }),
+      (err) => err instanceof RefreshError && err.code === 'bad_payload',
+      `周查询应拒绝：${label}`,
+    );
+    assert.equal(weekStub.calls.length, 1, `周查询不应继续翻页：${label}`);
+
+    // 当季查询
+    const seasonStub = makeStub([
+      anilistResponse({ data: { Page: { pageInfo, media: [{ id: 1 }] } } }),
+    ]);
+    const seasonProvider = createAniListProvider({ fetchJson: seasonStub.fetchJson, now: () => NOW });
+    await assert.rejects(
+      seasonProvider.fetchSeasonMediaIds({
+        seasons: [{ season: 'FALL', seasonYear: 2026 }],
+        budget: budget(),
+      }),
+      (err) => err instanceof RefreshError && err.code === 'bad_payload',
+      `当季查询应拒绝：${label}`,
+    );
+    assert.equal(seasonStub.calls.length, 1, `当季查询不应继续翻页：${label}`);
+  }
+});
+
 test('AniList probe 使用极简查询并返回延迟与时钟偏差', async () => {
   const probeBody = { data: { Page: { media: [{ id: 1 }] } } };
   const stub = makeStub([anilistResponse(probeBody, { attempts: 1 })]);
