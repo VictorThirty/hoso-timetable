@@ -277,7 +277,7 @@ body {
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   align-items: start;
   gap: clamp(2rem, 3.4vw, 3.5rem);
-  padding-top: 0.6rem;
+  padding-top: 0.2rem;
   padding-bottom: 0.35rem;
 }
 
@@ -287,13 +287,13 @@ body {
 }
 
 .hoso-hero-eyebrow {
-  margin: 0 0 0.45rem;
+  margin: 0 0 0.2rem;
   color: var(--ef-ink-2);
 }
 
 /* 双行字标：实心 h1 与空心 THIS WEEK 均为正常流兄弟，不压叠、不裁字。 */
 .hoso-hero-title {
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.2rem;
 }
 
 /* 高于 kit 的 `.ef :is(h1,h2,h3,h4){line-height:1.35}`（0,1,1），保证 1.0 行高生效。 */
@@ -329,11 +329,11 @@ body {
 
 .hoso-lede {
   max-width: 34rem;
-  margin: 0 0 0.85rem;
+  margin: 0 0 0.45rem;
   font-family: var(--ef-font-text);
   font-size: 1.0625rem;
   font-weight: 400;
-  line-height: 1.8;
+  line-height: 1.5;
   color: var(--ef-ink);
 }
 
@@ -342,7 +342,7 @@ body {
 }
 
 .hoso-hero-actions {
-  margin: 0 0 0.85rem;
+  margin: 0 0 0.45rem;
 }
 
 .hoso-hero-cta {
@@ -679,8 +679,8 @@ body {
 /* ---------- 七日轨（七天放送） ---------- */
 
 .hoso-rail {
-  padding-top: 0.7rem;
-  padding-bottom: 0.7rem;
+  padding-top: 0.35rem;
+  padding-bottom: 0.4rem;
 }
 
 .hoso-rail-head {
@@ -689,7 +689,7 @@ body {
   align-items: flex-end;
   justify-content: space-between;
   gap: 0.35rem 1rem;
-  margin-bottom: 0.45rem;
+  margin-bottom: 0.25rem;
 }
 
 .hoso-rail-eyebrow {
@@ -733,7 +733,7 @@ body {
   align-items: center;
   justify-content: flex-start;
   min-width: 0;
-  min-height: 104px;
+  min-height: 88px;
   padding: calc(0.4rem + var(--rail-cut)) 0.35rem 0.45rem;
   border: 1px solid var(--ef-rule);
   background: transparent;
@@ -1111,7 +1111,7 @@ body {
   grid-template-columns: minmax(0, 1fr) 21rem;
   align-items: start;
   gap: clamp(2rem, 4vw, 4rem);
-  padding-top: 0.2rem;
+  padding-top: 0.05rem;
   padding-bottom: clamp(2rem, 4vw, 3.25rem);
 }
 
