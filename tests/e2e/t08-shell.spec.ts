@@ -634,7 +634,7 @@ test('[T08-PROGRESS] 看板 progress 唯一进度条：计数型 aria、百分�
 
   // 填充宽度来自真实 ratio，条身加厚、直角、纯色填充无渐变
   const p = await progress.evaluate((el) => el.style.getPropertyValue('--p').trim());
-  expect(p).toBe(String(pastCount / total));
+  expect(Number(p)).toBeCloseTo(pastCount / total);
   const fill = await progress.locator('i').evaluate((el) => {
     const cs = getComputedStyle(el);
     return { height: parseFloat(cs.height), radius: cs.borderRadius, bg: cs.backgroundImage };

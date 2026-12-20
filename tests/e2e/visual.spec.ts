@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -358,6 +358,12 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
  * 断言双行字标、切角分层、内嵌 serverNow 与零控制台错误。旧产物应 RED，重构建后 GREEN。
  */
 test('[VISUAL-STANDALONE] 单文件离线页 file:// 外观与双行字标', async ({ page }) => {
+  // 该用例依赖构建产物；clean checkout 下需先 build:standalone，产物缺失时跳过整个用例。
+  test.skip(
+    !existsSync(path.resolve('番剧时间表.html')),
+    '需先运行 npm run build:standalone 生成离线产物（番剧时间表.html 缺失）',
+  );
+
   const consoleErrors: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
