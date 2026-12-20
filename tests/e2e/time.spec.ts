@@ -252,17 +252,17 @@ test('[P8] 跨周旧 200 等待/新周/超时/失败', async ({ page, context })
       await route.abort('failed');
     },
   });
-  // 同样精确推进到 15s 边界并采样，之后 2s 步长内增量必须为 0。
+  // 网络错误触发的超时会先计入被 abort 的那次 GET，而 route.abort 的结算可能晚于
+  // clock.runFor 返回；故等超时文案出现（catch 已完成、计数稳定）后再采样基线。
   await page4.clock.runFor(15_000);
-  const countAtBoundaryD = branchD.getCount();
   const notice4 = page4.locator('.hoso-sched-col .ef-notice');
   await expect(notice4).toHaveText('缓存还属于上一周，等待新数据超时，可点击更新数据。');
   await expect(page4.locator('.hoso-sched-col .ef-notice')).toHaveCount(1);
   await expect(page4.locator('#schedule-title')).toHaveText('周日更新');
   await expect(rows(page4)).toHaveCount(9);
-  expect(branchD.getCount()).toBe(countAtBoundaryD);
+  const countAtTimeoutD = branchD.getCount();
   await page4.clock.runFor(2_000);
-  expect(branchD.getCount()).toBe(countAtBoundaryD); // 网络错停轮询后不得再有 GET 增量
+  expect(branchD.getCount()).toBe(countAtTimeoutD); // 网络错停轮询后不得再有 GET 增量
   await page4.close();
 });
 
