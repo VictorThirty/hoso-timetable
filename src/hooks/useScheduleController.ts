@@ -99,7 +99,7 @@ export interface ScheduleController {
   refreshOpen: boolean;
   refresh: RefreshSessionState;
   detail: DetailState | null;
-  /** 当前是否有更新在进行（手动工作态或服务端 meta.refreshing）；驱动命令栏忙碌态。 */
+  /** 当前是否有客户端手动更新在进行（working）；驱动命令栏忙碌态与失败面板重试忙碌态。 */
   refreshing: boolean;
   /** 隐藏 role="status" 区域的播报文本（切日/搜索/筛选/清除/下一部开播）。 */
   liveMessage: string;
@@ -244,11 +244,17 @@ export function useScheduleController(): ScheduleController {
   const meta = data?.meta ?? null;
   const items = data?.items ?? NO_ITEMS;
   const working = refresh.state === 'working';
-  const refreshing = working || Boolean(meta?.refreshing);
   const rawTodayWeekday = getBeijingWeekday(nowMs);
   // 跨周等待/超时期间冻结“今天”为旧数据周的最后一天（周日），不改看板日期/星期。
   const frozenToday = rollover.waiting || rollover.timedOut;
   const todayWeekday: Weekday = data && frozenToday ? 7 : rawTodayWeekday;
+  // 过期判定：服务端 meta.isStale 或本地正处于跨周等待/超时。
+  const staleNow = Boolean(meta?.isStale) || frozenToday;
+  // 关键：服务端 200 快照里的 meta.refreshing 是“拍照时刻”的冻结值（ready 后不再 GET），
+  // 因此命令栏忙碌态与优先级 6 提示只由客户端 working 驱动；meta.refreshing 只用于
+  // “缓存已过期”时优先级 4 的“正在载入本周数据…”分支。
+  const backgroundStaleRefreshing = staleNow && Boolean(meta?.refreshing);
+  const noticeRefreshing = working || backgroundStaleRefreshing;
   const scope = useMemo(() => deriveScope(items, ui), [items, ui]);
   const nextView = useMemo(() => (data ? buildNextUpView(data.items, nowMs) : null), [data, nowMs]);
 
@@ -273,20 +279,20 @@ export function useScheduleController(): ScheduleController {
       ...meta,
       lastError: localError?.lastError ?? meta.lastError ?? null,
       lastAttemptAt: localError?.attemptedAt ?? meta.lastAttemptAt ?? null,
-      refreshing,
-      isStale: Boolean(meta.isStale) || rollover.waiting || rollover.timedOut,
+      refreshing: noticeRefreshing,
+      isStale: staleNow,
     };
-  }, [meta, localError, refreshing, rollover.waiting, rollover.timedOut]);
+  }, [meta, localError, noticeRefreshing, staleNow]);
 
   const notice = useMemo<GlobalNotice | null>(() => {
     if (!effectiveMeta) return null;
     return getGlobalNotice({
       meta: effectiveMeta,
-      refreshing,
+      refreshing: noticeRefreshing,
       modalOpen: refreshOpen,
       rollover,
     });
-  }, [effectiveMeta, refreshing, refreshOpen, rollover]);
+  }, [effectiveMeta, noticeRefreshing, refreshOpen, rollover]);
 
   const cooldownSec = cooldownUntil > cooldownNow ? Math.max(0, Math.ceil((cooldownUntil - cooldownNow) / 1000)) : 0;
 
@@ -701,25 +707,33 @@ export function useScheduleController(): ScheduleController {
         setLocalError(null);
         setPhase('ready');
       } else {
-        const prevUi = uiRef.current;
-        // 类型合法性按调用方传入的 items 范围判定：按日模式传当日 baseScope，搜索模式传全周命中集。
-        const nextUi = weekChanged
-          ? applyNewData(prevUi, { items: body.items, weekChanged: true, todayWeekday: todayWd })
-          : applyNewData(prevUi, {
-              items: deriveScope(body.items, prevUi).baseScope,
-              weekChanged: false,
-              todayWeekday: todayWd,
-            });
-        commitUi(nextUi);
-        commitData(body);
-        commitOffset(nextOffset);
-        setLocalError(null);
-        const expected = rolloverRef.current.expectedWeekStartDate;
-        if (
-          (expected !== null && body.meta.weekStartDate === expected) ||
-          body.meta.weekStartDate === getWeekStartDate(now + nextOffset)
-        ) {
-          commitRollover({ waiting: false, timedOut: false, expectedWeekStartDate: null });
+        const rolloverNow = rolloverRef.current;
+        const rolloverActive = rolloverNow.waiting || rolloverNow.timedOut;
+        const expected = rolloverNow.expectedWeekStartDate ?? getWeekStartDate(now + nextOffset);
+        const matchesExpectedWeek = body.meta.weekStartDate === expected;
+        const matchesCurrentWeek = body.meta.weekStartDate === getWeekStartDate(now + nextOffset);
+
+        if (rolloverActive && !matchesExpectedWeek) {
+          // 跨周等待/超时期间：手动更新返回的仍是旧周（或其他非期望周）→ 不提交 data/offset/ui，
+          // 旧标题/日期/列表保持不变；跨周轮询（若仍在等待）继续。本次刷新仍按成功处理
+          // （弹窗成功摘要 / 10s 冷却 / toast / doneNonce），但不改变当前显示，直到期望周到达。
+        } else {
+          const prevUi = uiRef.current;
+          // 类型合法性按调用方传入的 items 范围判定：按日模式传当日 baseScope，搜索模式传全周命中集。
+          const nextUi = weekChanged
+            ? applyNewData(prevUi, { items: body.items, weekChanged: true, todayWeekday: todayWd })
+            : applyNewData(prevUi, {
+                items: deriveScope(body.items, prevUi).baseScope,
+                weekChanged: false,
+                todayWeekday: todayWd,
+              });
+          commitUi(nextUi);
+          commitData(body);
+          commitOffset(nextOffset);
+          setLocalError(null);
+          if (matchesExpectedWeek || matchesCurrentWeek) {
+            commitRollover({ waiting: false, timedOut: false, expectedWeekStartDate: null });
+          }
         }
       }
 
@@ -993,7 +1007,8 @@ export function useScheduleController(): ScheduleController {
     refreshOpen,
     refresh,
     detail,
-    refreshing,
+    // 命令栏忙碌态 / 失败面板重试忙碌态只看客户端 working（不读取冻结的 meta.refreshing）。
+    refreshing: working,
     liveMessage,
     actions,
   };

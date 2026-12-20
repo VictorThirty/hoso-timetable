@@ -400,16 +400,65 @@ test('六类空态优先顺序与合并动作', () => {
   assert.equal(getEmptyState(emptyInput({ day: 6, todayWeekday: 6 })), null);
   assert.equal(getEmptyState(emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '药屋' })), null);
 
-  // 12) 搜索关键词本身 0 命中时即使选了类型，也按“搜索无结果”播报关键词而非“同时符合”
+  // 12) 设计 §5.6：关键词本身 0 命中但已选类型时，genreActive 仍优先，使用合并空态
+  //     与单一“清除搜索与筛选”动作（一次清两层），而不是“搜索无结果”
   const keyMissWithGenre = getEmptyState(
     emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '不存在的关键词', genre: '奇幻' }),
   );
-  assert.equal(keyMissWithGenre.key, 'search-empty');
-  assert.equal(keyMissWithGenre.message, '没有找到与「不存在的关键词」匹配的作品。');
-  assert.deepEqual(keyMissWithGenre.actions, [{ label: '清除搜索', type: 'clear-search' }]);
+  assert.deepEqual(keyMissWithGenre, {
+    key: 'search-genre-empty',
+    message: '没有找到同时符合「不存在的关键词」和「奇幻」的作品。',
+    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+  });
 
   // 纯函数：不修改输入
   assert.equal(emptyToday.items.length, 3);
+});
+
+test('关键词 0 命中 + 类型：合并空态优先于搜索空态，clear-search-and-genre 一次清两层', () => {
+  const base = createUiState(6);
+  const state = selectGenre(submitQuery(base, '不存在的关键词', items), '奇幻', items);
+  const scope = deriveScope(items, state);
+  assert.equal(scope.searchMode, true);
+  assert.equal(scope.baseScope.length, 0); // 关键词本身 0 命中
+  assert.equal(scope.displayed.length, 0);
+
+  const input = {
+    items,
+    baseScope: scope.baseScope,
+    displayed: scope.displayed,
+    day: state.day,
+    todayWeekday: 6,
+    searchMode: scope.searchMode,
+    submittedQuery: state.submittedQuery,
+    genre: state.genre,
+    next: { mode: 'all-aired', item: null },
+  };
+  assert.deepEqual(getEmptyState(input), {
+    key: 'search-genre-empty',
+    message: '没有找到同时符合「不存在的关键词」和「奇幻」的作品。',
+    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+  });
+
+  // 单一动作一次清掉搜索与类型两层，回到按日模式且 day 不变
+  const cleared = clearSearchAndGenre(state);
+  assert.deepEqual([cleared.day, cleared.query, cleared.submittedQuery, cleared.genre], [6, '', '', '全部']);
+  const clearedScope = deriveScope(items, cleared);
+  assert.equal(clearedScope.searchMode, false);
+  assert.equal(clearedScope.displayed.length, 12);
+  assert.equal(
+    getEmptyState({ ...input, ...clearedScope, day: cleared.day, submittedQuery: '', genre: '全部', searchMode: false }),
+    null,
+  );
+
+  // 未选类型时关键词 0 命中仍为 search-empty；纯函数不修改输入
+  assert.deepEqual(getEmptyState({ ...input, genre: '全部' }), {
+    key: 'search-empty',
+    message: '没有找到与「不存在的关键词」匹配的作品。',
+    actions: [{ label: '清除搜索', type: 'clear-search' }],
+  });
+  assert.equal(state.submittedQuery, '不存在的关键词');
+  assert.equal(state.genre, '奇幻');
 });
 
 test('全局提示只显示最高优先级 3/4/5/6 且 stale 文案三分支', () => {

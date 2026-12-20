@@ -33,6 +33,8 @@ const makeRuntimeBody = makeRuntimeBodyRaw as (
  * - [T10-INIT] 无缓存 202→202→200（200ms 内不闪骨架、2s 轮询）；503 面板 + 重试更新/重新载入
  * - [T10-ROLLOVER] 周一 00:00 后旧周 200/202 不改列表，匹配新周后重置今天；15s 超时停止轮询并出黄旗
  * - [T10-RM] prefers-reduced-motion：未知进度静态 24 格（前 6 格黄）+ 文案，无循环动画；toast 无过渡
+ * - [T10-FIX-BUSY] 冻结 meta.refreshing:true 的 200 快照不产生永久忙碌态；忙碌只由客户端 working 驱动
+ * - [T10-FIX-ROLLOVER-REFRESH] 跨周等待期间手动更新返回旧周：冻结 UI 不变，仍按成功收尾且轮询继续
  */
 
 test.describe.configure({ timeout: 180_000 });
@@ -1024,4 +1026,148 @@ test('[T10-RM] prefers-reduced-motion：未知进度静态 24 格（前 6 格黄
   expect(toastAnimations).toEqual([]);
   await expect(dialog.getByRole('button', { name: '完成' })).toBeVisible();
   await expect(toast).toHaveCount(0, { timeout: 4000 });
+});
+
+test('[T10-FIX-BUSY] 冻结 meta.refreshing:true 不产生永久忙碌态，忙碌只由客户端 working 驱动', async ({
+  page,
+}) => {
+  const nowIso = FIXTURE_NOWS.ready;
+  // 200 快照恰好拍到服务端正在刷新：ready 之后不再 GET，该值是冻结的。
+  await openFixed(page, nowIso, readyBody(nowIso, { refreshing: true }));
+
+  const headerRefresh = page.locator('header').getByRole('button', { name: '更新数据' });
+  await expect(headerRefresh).toHaveAttribute('aria-busy', 'false');
+  await expect(headerRefresh).toBeEnabled();
+  await expect(page.locator('.hoso-refresh-btn')).toContainText('更新数据');
+  await expect(page.locator('.hoso-refresh-btn')).not.toHaveClass(/ef-done/);
+  await expect(globalNotice(page)).toHaveCount(0); // 无优先级 6「正在更新数据…」黄旗
+  // 停留一段时间，确认不会出现永久忙碌态 / 永久优先级 6 提示
+  await page.waitForTimeout(600);
+  await expect(headerRefresh).toHaveAttribute('aria-busy', 'false');
+  await expect(headerRefresh).toBeEnabled();
+  await expect(globalNotice(page)).toHaveCount(0);
+
+  // 客户端 working 仍必须驱动命令栏忙碌态与弹窗关闭时的优先级 6 提示
+  const gate = makeGate();
+  let postCount = 0;
+  await page.route(POST_PATTERN, async (route) => {
+    postCount += 1;
+    await gate.promise;
+    await json(route, 200, readyBody('2026-12-19T19:01:00+08:00'));
+  });
+  await headerRefresh.click();
+  await expect.poll(() => postCount).toBe(1);
+  await expect(headerRefresh).toHaveAttribute('aria-busy', 'true');
+  await expect(headerRefresh).toBeDisabled();
+  await expect(page.locator('.hoso-refresh-btn')).toContainText('更新中');
+  const dialog = page.locator('dialog.refresh-dialog');
+  await expect(dialog.locator('.refresh-working')).toBeVisible();
+  await dialog.locator('.refresh-close').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(globalNotice(page)).toHaveText('正在更新数据，当前显示的是上次缓存。');
+  await expect(globalNotice(page)).toHaveAttribute('data-flag', '注意');
+
+  // 完成后忙碌态与优先级 6 提示一起消失
+  gate.release();
+  await expect(headerRefresh).toHaveAttribute('aria-busy', 'false');
+  await expect(headerRefresh).toBeEnabled();
+  await expect(globalNotice(page)).toHaveCount(0);
+  await expect(page.locator('.ef-toast')).toHaveText('数据已更新：本周 81 条更新。');
+});
+
+test('[T10-FIX-ROLLOVER-REFRESH] 跨周等待期间手动更新返回旧周：冻结 UI 不变，成功收尾且轮询继续', async ({
+  page,
+}) => {
+  const startIso = '2026-12-20T23:59:58+08:00'; // 旧周周日 23:59:58
+  const initialBody = readyBody(startIso);
+  const oldWeek200 = readyBody('2026-12-21T00:00:03+08:00', { isStale: true });
+  const oldWeekPost = readyBody('2026-12-21T00:00:04+08:00', { isStale: true });
+  // 给 POST 响应打上可辨识标记，用于证明 data/offset/ui 完全没有被提交
+  oldWeekPost.meta.weekTotal = 7;
+  oldWeekPost.meta.generatedAt = '2026-12-20T15:31:00.000Z'; // 北京时间 23:31
+
+  await mockCovers(page);
+  await page.clock.setFixedTime(new Date(startIso));
+  let getCount = 0;
+  await page.route(GET_PATTERN, async (route) => {
+    getCount += 1;
+    if (getCount === 1) return json(route, 200, initialBody);
+    return json(route, 200, oldWeek200); // 轮询始终拿到旧周 200
+  });
+  const postGate = makeGate();
+  let postCount = 0;
+  await page.route(POST_PATTERN, async (route) => {
+    postCount += 1;
+    await postGate.promise;
+    await json(route, 200, oldWeekPost); // 手动更新成功，但仍是旧周
+  });
+
+  await page.goto('/');
+  await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
+  await expect(page.locator('#schedule-title')).toHaveText('周日更新');
+  await expect(rows(page)).toHaveCount(9);
+  await expect(page.locator('.hoso-board')).toContainText('2026.12.20');
+  await expect(page.locator('#data')).toContainText('2026.12.19 19:00');
+  expect(getCount).toBe(1);
+
+  // 推过周一 00:00 进入跨周等待态：冻结旧周周日，标题/日期/列表不变
+  await page.clock.setFixedTime(new Date('2026-12-21T00:00:02+08:00'));
+  const notice = globalNotice(page);
+  await expect(notice).toHaveText('缓存还属于上一周，正在载入本周数据…', { timeout: 8000 });
+  await expect(page.locator('#schedule-title')).toHaveText('周日更新');
+  await expect(rows(page)).toHaveCount(9);
+  await expect(page.locator('.hoso-board')).toContainText('周日');
+
+  await page.evaluate(() => {
+    const btn = document.querySelector('.hoso-refresh-btn');
+    if (!btn) throw new Error('缺少命令栏更新按钮');
+    const store = window as unknown as { __hosoDone: number };
+    store.__hosoDone = 0;
+    new MutationObserver(() => {
+      if (btn.classList.contains('ef-done')) store.__hosoDone += 1;
+    }).observe(btn, { attributes: true, attributeFilter: ['class'] });
+  });
+  const doneCount = () => page.evaluate(() => (window as unknown as { __hosoDone: number }).__hosoDone);
+
+  // 手动更新：POST 成功但返回的仍是旧周
+  await page.locator('header').getByRole('button', { name: '更新数据' }).click();
+  await expect.poll(() => postCount).toBe(1);
+  const dialog = page.locator('dialog.refresh-dialog');
+  await expect(dialog.locator('.refresh-working')).toBeVisible();
+  postGate.release();
+
+  // 仍按成功收尾：成功摘要、10s 冷却、toast、doneNonce
+  await expect(dialog.locator('.refresh-success-summary')).toHaveText('当季开播 122 部 / 本周 7 条更新');
+  await expect(page.locator('.ef-toast')).toHaveText('数据已更新：本周 7 条更新。');
+  await expect.poll(doneCount).toBe(1);
+  await expect(dialog.getByRole('button', { name: '完成' })).toBeVisible();
+
+  // 冻结 UI 完全不变：今日（旧周周日）、标题、日期、列表、上次成功时间与本周条数
+  await expect(page.locator('#schedule-title')).toHaveText('周日更新');
+  await expect(rows(page)).toHaveCount(9);
+  await expect(page.locator('.hoso-board')).toContainText('2026.12.20');
+  await expect(page.locator('.hoso-board')).toContainText('周日');
+  await expect(page.locator('.hoso-hero-facts')).toContainText('12.14—12.20');
+  await expect(page.locator('.hoso-hero-facts')).toContainText('本周 81 条更新');
+  await expect(page.locator('#data')).toContainText('2026.12.19 19:00');
+  await expect(page.locator('#data')).not.toContainText('23:31');
+  await expect(notice).toHaveText('缓存还属于上一周，正在载入本周数据…');
+  await expect(page.locator('header').getByRole('button', { name: '更新数据' })).toHaveAttribute(
+    'aria-busy',
+    'false',
+  );
+
+  // 冷却确实已生效
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.locator('header').getByRole('button', { name: '更新数据' }).click();
+  await expect(dialog.locator('.refresh-cooldown')).toContainText('操作太频繁，请');
+  await expect(dialog.locator('.refresh-start-btn')).toBeDisabled();
+
+  // 等待态未被退出：2s 轮询继续，旧周 200 依旧被忽略
+  const countBefore = getCount;
+  await expect.poll(() => getCount, { timeout: 6000 }).toBeGreaterThan(countBefore);
+  await expect(page.locator('#schedule-title')).toHaveText('周日更新');
+  await expect(rows(page)).toHaveCount(9);
+  await expect(page.locator('.hoso-board')).toContainText('2026.12.20');
 });

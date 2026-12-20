@@ -324,20 +324,20 @@ export function getEmptyState(input = {}) {
     return null;
   }
 
-  // 搜索模式
+  // 搜索模式（设计 §5.6：searchMode && displayed.length===0 && genre!=='全部' → 合并空态，
+  // 不论关键词本身是否 0 命中；合并空态只给一个“清除搜索与筛选”按钮，一次清两层）
   if (displayed.length > 0) return null;
-  // 关键词本身 0 命中（或未选类型）：按搜索无结果处理，不误报“同时符合”
-  if (!genreActive || baseScope.length === 0) {
+  if (genreActive) {
     return {
-      key: 'search-empty',
-      message: `没有找到与「${submittedQuery}」匹配的作品。`,
-      actions: [{ label: '清除搜索', type: 'clear-search' }],
+      key: 'search-genre-empty',
+      message: `没有找到同时符合「${submittedQuery}」和「${genre}」的作品。`,
+      actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
     };
   }
   return {
-    key: 'search-genre-empty',
-    message: `没有找到同时符合「${submittedQuery}」和「${genre}」的作品。`,
-    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+    key: 'search-empty',
+    message: `没有找到与「${submittedQuery}」匹配的作品。`,
+    actions: [{ label: '清除搜索', type: 'clear-search' }],
   };
 }
 
