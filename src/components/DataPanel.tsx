@@ -1,4 +1,5 @@
 import { formatDateTimeDot } from '../../shared/format.js';
+import { getNextRefreshAt } from '../../shared/time.js';
 
 export interface DataPanelProps {
   lastSuccessAt: string | null;
@@ -11,13 +12,18 @@ export interface DataPanelProps {
  */
 export function DataPanel({ lastSuccessAt, nextRefreshAt }: DataPanelProps) {
   const lastText = formatDateTimeDot(lastSuccessAt) || '尚未成功';
-  const nextText = formatDateTimeDot(nextRefreshAt) || '尚未安排';
+  const standalone = document.documentElement.dataset.standalone === 'true';
+  // 快照是生成时的静态数据，不能沿用当时的 nextRefreshAt；按当前时刻显示下一次 04:00。
+  const nextText = standalone
+    ? formatDateTimeDot(new Date(getNextRefreshAt(Date.now())).toISOString()) || '每日 04:00'
+    : formatDateTimeDot(nextRefreshAt) || '尚未安排';
   const rows: Array<{ label: string; value: string }> = [
     { label: '上次成功更新', value: lastText },
     { label: '下次自动更新', value: nextText },
     { label: '自动更新时间', value: '每日 04:00' },
     { label: '时区', value: '北京时间 UTC+8' },
     { label: '数据来源', value: 'AniList / bangumi-data' },
+    ...(standalone ? [{ label: '查看方式', value: '离线快照，双击本文件即可查看' }] : []),
   ];
 
   return (

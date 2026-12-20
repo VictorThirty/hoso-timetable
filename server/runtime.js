@@ -22,6 +22,7 @@ import { createAniListProvider, ANILIST_ENDPOINT } from './providers/anilist.js'
 import { createBangumiDataProvider, readBangumiVersion } from './providers/bangumi-data.js';
 import { createRefreshManager } from './refresh.js';
 import { createScheduler } from './scheduler.js';
+import { updateStandaloneSnapshot } from './lib/standalone.js';
 
 const BANGUMI_SUB_BUDGET_MS = 20_000;
 
@@ -164,6 +165,7 @@ export function createRuntime(config, { fetchImpl, now = Date.now, logger = null
       startedAtMs: nowFn(),
     },
     now: nowFn,
+    onSuccess: (doc) => updateStandaloneSnapshot(doc),
   });
 
   // 5) scheduler

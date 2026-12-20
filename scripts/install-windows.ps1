@@ -475,6 +475,23 @@ try {
       else { $env:HOSO_DATA_DIR = $previousDataDirEnv }
       Pop-Location
     }
+    # 首份缓存就绪时顺带生成可双击打开的离线快照；失败不阻断安装。
+    if (Test-Path -LiteralPath (Join-Path $DataDir 'data/schedule.json') -PathType Leaf) {
+      Push-Location $ProjectRoot
+      $previousSnapshotEnv = $env:HOSO_DATA_DIR
+      try {
+        $env:HOSO_DATA_DIR = $DataDir
+        & $node.Exe 'node_modules/vite/bin/vite.js' build --mode standalone --outDir dist.standalone --emptyOutDir 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { & $node.Exe 'scripts/build-standalone.mjs' 2>$null | Out-Null }
+        if ($LASTEXITCODE -ne 0) { Write-Output '警告：离线快照生成失败，可在项目根目录运行文档中的快照生成命令' }
+      } catch {
+        Write-Output '警告：离线快照生成失败，可在项目根目录运行文档中的快照生成命令'
+      } finally {
+        if ($null -eq $previousSnapshotEnv) { Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue }
+        else { $env:HOSO_DATA_DIR = $previousSnapshotEnv }
+        Pop-Location
+      }
+    }
     Write-Output "安装/升级完成（$($swap.Status)）：http://127.0.0.1:$port/"
     Write-Output "任务名：$MAIN_TASK / $WATCHDOG_TASK；启动方式：$launcherMode（$mode）"
     Write-Output "数据目录：$DataDir；日志目录：$(Join-Path $DataDir 'logs')"

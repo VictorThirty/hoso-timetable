@@ -76,6 +76,18 @@ function isScheduleResponse(value: unknown): value is ScheduleResponse {
   );
 }
 
+/**
+ * 单文件快照模式：生成时把一份排期写进 HTML 的 window.__HOSO_STANDALONE_DATA__。
+ * 双击打开时没有后端，直接返回这份数据；serverNow 用当前时刻，避免旧快照造成跨日偏移。
+ */
+function getEmbeddedSchedule(): ScheduleResponse | null {
+  if (typeof window === 'undefined') return null;
+  const raw = (window as Window & { __HOSO_STANDALONE_DATA__?: unknown })
+    .__HOSO_STANDALONE_DATA__;
+  if (!isScheduleResponse(raw)) return null;
+  return { ...raw, serverNow: new Date().toISOString() };
+}
+
 function isAbortError(error: unknown): boolean {
   if (typeof DOMException !== 'undefined' && error instanceof DOMException && error.name === 'AbortError') {
     return true;
@@ -168,6 +180,9 @@ function errorFromResponse(res: Response, body: unknown): ApiError {
  * - 503/其它非预期状态/网络错误 → 抛 ApiError（AbortError 原样抛出）
  */
 export async function getSchedule(signal?: AbortSignal): Promise<ScheduleResult> {
+  const embedded = getEmbeddedSchedule();
+  if (embedded) return { kind: 'ready', data: embedded };
+
   let res: Response;
   try {
     res = await fetch('/api/schedule', {
@@ -213,6 +228,13 @@ export async function getSchedule(signal?: AbortSignal): Promise<ScheduleResult>
  * 成功（200）返回 ScheduleResponse；其它状态或网络错抛 ApiError。
  */
 export async function postRefresh(token?: string): Promise<ScheduleResponse> {
+  if (getEmbeddedSchedule()) {
+    throw new ApiError('离线快照不能更新数据，请打开 http://127.0.0.1:8787 使用在线版。', {
+      status: null,
+      code: 'standalone_mode',
+    });
+  }
+
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Content-Type': 'application/json',

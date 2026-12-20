@@ -14,6 +14,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "build:next": "vite build --outDir dist.next --emptyOutDir",
+    "build:standalone-core": "vite build --mode standalone --outDir dist.standalone --emptyOutDir",
+    "build:standalone": "npm run typecheck && npm run build:standalone-core && node scripts/build-standalone.mjs",
     "start": "node server/index.js",
     "refresh": "node server/cli-refresh.js",
     "doctor": "node server/cli-doctor.js",

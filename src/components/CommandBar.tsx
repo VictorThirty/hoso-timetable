@@ -39,10 +39,12 @@ export function CommandBar({
 
   const nextThemeLabel = theme === 'dark' ? '浅色' : '深色';
   const nextThemeShort = theme === 'dark' ? '浅' : '深';
+  // 单文件快照模式没有后端可更新，也没有站点根路径可跳转。
+  const standalone = document.documentElement.dataset.standalone === 'true';
 
   return (
     <header className="ef-cmdbar hoso-cmdbar">
-      <a className="brand hoso-brand" href="/">
+      <a className="brand hoso-brand" href={standalone ? window.location.pathname : '/'}>
         <span className="seal ef-seal hoso-seal" aria-hidden="true">
           放
         </span>
@@ -86,21 +88,23 @@ export function CommandBar({
           </span>
         </button>
 
-        <button
-          type="button"
-          className={`ef-btn hoso-cmd-btn hoso-refresh-btn${done ? ' is-done ef-done' : ''}`}
-          aria-label="更新数据"
-          aria-busy={refreshing}
-          disabled={refreshing}
-          onClick={onOpenRefresh}
-        >
-          <span className="hoso-refresh-full" aria-hidden="true">
-            {refreshing ? '更新中' : '更新数据'}
-          </span>
-          <span className="hoso-refresh-short" aria-hidden="true">
-            {refreshing ? '更新中' : '更新'}
-          </span>
-        </button>
+        {!standalone && (
+          <button
+            type="button"
+            className={`ef-btn hoso-cmd-btn hoso-refresh-btn${done ? ' is-done ef-done' : ''}`}
+            aria-label="更新数据"
+            aria-busy={refreshing}
+            disabled={refreshing}
+            onClick={onOpenRefresh}
+          >
+            <span className="hoso-refresh-full" aria-hidden="true">
+              {refreshing ? '更新中' : '更新数据'}
+            </span>
+            <span className="hoso-refresh-short" aria-hidden="true">
+              {refreshing ? '更新中' : '更新'}
+            </span>
+          </button>
+        )}
       </div>
     </header>
   );

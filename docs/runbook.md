@@ -21,6 +21,17 @@
 
 说明：手动 `POST /api/refresh` 成功后有 10 秒冷却（失败也冷却，返回 429 与 `Retry-After`）；自动刷新、看门狗与 CLI 不受手动冷却限制。整轮刷新硬上限 55 秒，单请求超时 15 秒，最多 3 次尝试并带退避与抖动；AniList 限流（429）会按 `Retry-After` 等待，本机时钟偏差超过 5 分钟只告警不擅自改系统时间。代理设置用 `HOSO_HTTPS_PROXY`，诊断只报告“代理：已启用/未启用”，不写代理 URL 或明文凭据。
 
+## 双击离线快照（番剧时间表.html）
+
+项目根目录的 `番剧时间表.html` 是单文件离线快照。双击打开即可查看，不需要服务、不需要联网；JS、CSS、字体、底纹、图标与排期数据都已内联。它是生成物，不提交到仓库。后台服务每次刷新成功后会自动把新数据写回这个文件；写入失败只记 `standalone_snapshot_failed` 警告，不影响刷新本身。
+
+| 现象 | 排查 | 处置 | 验证 |
+| --- | --- | --- | --- |
+| 双击 HTML 后仍是空白 | 确认打开的是 `番剧时间表.html` 而不是源码 `index.html`；用记事本搜索 `__HOSO_DATA_BEGIN__` | 运行 `npm run build:standalone` 重新生成；先确保 `<DATA_DIR>/data/schedule.json` 存在，否则先 `npm run refresh` | 页面显示本周标题与排期列表 |
+| 快照数据比在线版旧 | 看 `<DATA_DIR>/data/status.json` 的 `lastSuccessAt` 与 HTML 内 `meta.generatedAt`；`logs/server.log` 是否有 `standalone_snapshot_failed` | 在线版点“更新数据”或跑 `npm run refresh`；若服务在跑仍不更新，手动 `npm run build:standalone` | 两处 `generatedAt` 一致 |
+| 离线快照没有封面 | 封面来自 AniList，离线时无法加载 | 联网后重新生成快照；占位纹属于正常降级 | 有网络时封面正常显示 |
+| 快照页面里没有“更新数据”按钮 | 快照模式没有后端，属预期行为 | 到 `http://127.0.0.1:8787` 使用在线版 | 在线版按钮可见 |
+
 ## 日志与事件
 
 - `logs/server.log`：JSON Lines，一行一个 JSON，字段 `ts`（ISO UTC）、`level`（info/warn/error）、`event`、`runId?`、`trigger?`、`durationMs?`、`code?`、`message?`、`attempt?`、`data?`（`data` 只放 `pages`、`items`、`hits` 等白名单小字段，不记录令牌、代理 URL 或原始响应）。事件至少包含：

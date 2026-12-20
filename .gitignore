@@ -2,7 +2,9 @@ node_modules/
 dist/
 dist.next/
 dist.prev/
+dist.standalone/
 .dev-data/
+番剧时间表.html
 test-results/
 playwright-report/
 .env

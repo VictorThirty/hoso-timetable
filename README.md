@@ -29,6 +29,7 @@ npm test                 # 离线单测：node --test "server/__tests__/*.test.j
 npm run verify           # typecheck + 离线测试 + build
 npm run test:e2e         # build + Playwright（P1–P18，离线拦截 /api/*）
 npm run test:live        # 可选联网冒烟：AniList 极简查询 + jsDelivr HEAD，60 秒总超时
+npm run build:standalone # 生成可双击打开的 番剧时间表.html（离线快照）
 ```
 
 后台常驻（Windows，普通用户权限即可，无需管理员）：
@@ -44,6 +45,17 @@ npm run service:stop       # 只停止本服务（按 pid + runtime 路径 + 命
 安装/升级内部只调用 `npm run build:next`（写到 `dist.next/`），绝不调用会清空运行中 `dist/` 的 `npm run build`。安装器会跑 `npm.cmd run typecheck`、`npm.cmd test`、`npm.cmd run build:next` 三道门禁后再切换目录。
 
 访问地址：构建并启动后打开 **http://127.0.0.1:8787**。`/api/health` 是唯一机器可读状态，身份字段为 `app='hoso-timetable'`。
+
+## 双击离线查看
+
+项目根目录的 **番剧时间表.html** 是自包含单文件：JS、CSS、字体、底纹、图标和一份排期快照全部内联，不需要启动服务，也不需要联网，双击即可用浏览器查看。它是生成物，不作为源码提交；生成和刷新方式如下：
+
+```bash
+npm run refresh           # 先从 AniList 拉取最新排期到本机缓存
+npm run build:standalone  # 再把缓存镶进 番剧时间表.html
+```
+
+后台常驻服务每次刷新成功后会自动更新这个文件的快照，所以正常使用下无需手动执行。离线快照是静态数据，没有“更新数据”按钮；要看实时数据或手动更新，请打开 **http://127.0.0.1:8787**。封面图片来自 AniList，断网时会显示占位纹，不影响文字排期。
 
 ## 数据目录与重置
 

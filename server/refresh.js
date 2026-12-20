@@ -112,6 +112,7 @@ export function createRefreshManager({
   idFactory = randomUUID,
   newBudget = createRefreshBudget,
   clockSkewWarnMs = DEFAULT_CLOCK_SKEW_WARN_MS,
+  onSuccess = null,
 } = {}) {
   if (!storage || typeof storage.acquireLock !== 'function') {
     throw new TypeError('createRefreshManager 需要 storage');
@@ -439,6 +440,19 @@ export function createRefreshManager({
           code: statusError?.code ?? 'cache_io',
           message: '刷新成功但状态文件写入失败。',
         });
+      }
+      // 刷新成功后同步离线快照；失败只记日志，不影响本次刷新的成功判定。
+      if (typeof onSuccess === 'function') {
+        try {
+          await onSuccess(doc, { trigger, runId });
+        } catch (hookError) {
+          log('warn', 'refresh_success_hook_failed', {
+            runId,
+            trigger,
+            code: hookError?.code ?? 'unknown',
+            message: '刷新成功后的附加处理失败。',
+          });
+        }
       }
       log('info', 'refresh.success', {
         runId,
