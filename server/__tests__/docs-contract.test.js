@@ -126,6 +126,13 @@ test('README/runbook/THIRD-PARTY-NOTICES 覆盖必需章节与精确命令', () 
   for (const section of RUNBOOK_SECTIONS) {
     assert.ok(runbook.includes(section), `runbook 缺少必需内容：${section}`);
   }
+  // 速查表的「卸载后仍有进程/自启」不得建议清除选项（会删除整个已校验数据目录）
+  const residueRow = runbook.split(/\r?\n/).find((line) => line.startsWith('| 卸载后仍有进程'));
+  assert.ok(residueRow, 'runbook 缺少卸载残留速查行');
+  assert.ok(!residueRow.includes('PurgeData'), '速查表不得建议 -PurgeData 清理残留');
+  assert.match(residueRow, /npm run service:uninstall/, '速查表须建议不带清除选项的卸载');
+  assert.match(residueRow, /保留数据|不加任何清除选项/, '速查表须说明默认保留数据');
+  assert.match(residueRow, /手动核对/, '速查表须指向手动残留核对流程');
 
   for (const term of NOTICE_TERMS) {
     assert.ok(notices.includes(term), `THIRD-PARTY-NOTICES 缺少：${term}`);

@@ -15,7 +15,7 @@
 | 端口 8787 被占用 | `npm run doctor` 显示占用 PID/进程名 | 停占用程序，或改 `<DATA_DIR>/config.json` 的 `port` 后重新安装服务 | health 在新端口返回 200 |
 | 登录后服务没起 / 计划任务报错 | `Get-ScheduledTask HosoTimetable`、`Get-ScheduledTaskInfo`；`install-state.json.mode`；`logs/install.log` | 重新 `npm run service:install`；若回退启动文件夹，检查 `shell:startup` 的 `.lnk` 与 VBS 是否被安全软件拦截 | 任务 Running 或看门狗拉起；health 200 |
 | 升级失败 | 查看 `install.log` 最后失败步骤；`dist.prev`/旧启动器是否恢复；旧服务是否在跑 | 修复后重跑 `npm run service:install`；手动恢复：把 `dist.prev` 改回 `dist` 并按旧 `install-state.json` 启动 | 旧/新版本 health 正常 |
-| 卸载后仍有进程/自启 | `npm run service:status`；任务计划程序；启动文件夹 | `npm run service:uninstall -- -PurgeData`（确认数据目录），手动结束残留前先确认命令行路径 | 任务/快捷方式/端口全部消失 |
+| 卸载后仍有进程/自启 | `npm run service:status`；任务计划程序；启动文件夹 | 再跑一次 `npm run service:uninstall`（默认保留数据，不加任何清除选项），再按「卸载与残留处理」逐项手动核对任务、启动项、端口与残留进程；结束残留前先确认命令行路径，绝不为清残留删除数据目录 | 任务/快捷方式/端口全部消失，`data/`、`cache/`、`logs/`、`runtime/` 仍保留 |
 | 页面中文名多为原名 | 查 `meta.sources.bangumiData.mode` 与 unmatched；doctor 看 jsDelivr | 会自动用本地快照；检查 `node_modules/bangumi-data` 是否完整、重新安装 | mode 非 `none`，中文命中恢复 |
 | 更新按钮一直忙碌 | health `refreshing` 与 `lastAttempt`；日志是否有锁/挂死 | 等 55 秒；挂死由看门狗 90 秒检测重启；或 `npm run refresh` 看错误 | 请求返回 200 或可读错误 |
 
@@ -93,7 +93,7 @@ Get-Content "$env:LOCALAPPDATA\HosoTimetable\logs\watchdog.log" -Tail 40
 
 `npm run service:uninstall` 默认注销 `HosoTimetable` 与 `HosoTimetable-Watchdog`、删除启动文件夹的 `HosoTimetable.lnk`、停止本服务并确认端口释放、删除 `<DATA_DIR>/launcher` 与 `install-state.json`，**保留** `data/`、`cache/`、`logs/`、`runtime/` 供再次安装复用。
 
-验证残留：`npm run service:status`、`Get-ScheduledTask HosoTimetable,HosoTimetable-Watchdog`、启动文件夹（`shell:startup`）、`Get-NetTCPConnection -State Listen -LocalPort 8787`。若仍有进程，先确认其命令行指向本项目的 `server/index.js`，再结束；不要按 `node.exe` 泛杀。
+验证残留：`npm run service:status`、`Get-ScheduledTask HosoTimetable,HosoTimetable-Watchdog`、启动文件夹（`shell:startup`）、`Get-NetTCPConnection -State Listen -LocalPort 8787`。若仍有进程，先确认其命令行指向本项目的 `server/index.js`，再结束；不要按 `node.exe` 泛杀。卸载残留一律用上面这条手动核对流程处理，可重复执行 `npm run service:uninstall`；清除选项只用于下文所述的临时副本边界验证，绝不是清理残留的手段。
 
 `-PurgeData` 的删除边界：只删除通过校验的本应用数据目录（路径等于默认 `%LOCALAPPDATA%\HosoTimetable` 或当前 `HOSO_DATA_DIR` 配置目录，且存在 `install-state.json` 标记），绝不递归删除未知目录。建议只在临时数据目录副本上验证此边界，例如：
 

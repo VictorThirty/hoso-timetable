@@ -403,8 +403,72 @@ test('计划任务动作参数含 RestartCount=3/RestartInterval=1min、登录�
   assert.match(installText, /\$watchdogTrigger = New-ScheduledTaskTrigger -AtLogOn -User \$currentUser/);
   assert.match(installText, /-RepetitionInterval \(New-TimeSpan -Minutes 2\)/);
   assert.match(installText, /-RepetitionDuration \(New-TimeSpan -Days 3650\)/);
+  // 上面的 doesNotMatch 只防旧写法，不能发现第二触发被整体删除：补正向断言
+  assert.match(installText, /\$watchdogRepeatTrigger = New-ScheduledTaskTrigger -Once -At \(Get-Date\)\.AddMinutes\(1\) -RepetitionInterval \(New-TimeSpan -Minutes 2\) -RepetitionDuration \(New-TimeSpan -Days 3650\)/, '必须注册 +1min 起、PT2M/P3650D 的时间触发');
+  assert.match(installText, /\$watchdogTriggers = if \(\$null -ne \$watchdogRepeatTrigger\) \{ @\(\$watchdogTrigger, \$watchdogRepeatTrigger\) \} else \{ @\(\$watchdogTrigger\) \}/, '看门狗触发数组必须含登录触发与时间触发，并保留单触发降级');
+  assert.match(installText, /Register-ScheduledTask -TaskName \$WATCHDOG_TASK -Action \$watchdogAction -Trigger \$watchdogTriggers/, '注册必须传双触发数组');
+  assert.match(installText, /\$watchdogTrigger\.Repetition = \$repetition/, '降级路径必须把重复挂回登录触发');
+  assert.match(installText, /警告：无法建立立即重复的触发，已降级为登录触发上的重复/, '降级路径必须给出中文警告');
   assert.match(installText, /警告：看门狗任务注册失败/);
   assert.match(installText, /主任务已注册；将由启动流程重试/);
+});
+
+test('看门狗双触发与降级路径：-DryRun + 静态/只读触发对象断言，不注册真实任务', { skip: SKIP }, async (t) => {
+  const temp = makeTempDir(t);
+  const projectRoot = path.join(temp, '项目 根');
+  const dataDir = path.join(temp, '数据 目录');
+  fs.mkdirSync(projectRoot, { recursive: true });
+  const listTasks = () => powershell([
+    '-Command',
+    "[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); @(Get-ScheduledTask -TaskName 'HosoTimetable*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty TaskName) | ConvertTo-Json -Compress",
+  ]);
+  const before = await listTasks();
+  const dry = await runScript('install-windows.ps1', ['-DryRun', '-ProjectRoot', projectRoot, '-DataDir', dataDir]);
+  assert.equal(dry.code, 0, `stdout=${dry.stdout}\nstderr=${dry.stderr}`);
+  const plan = planOut(dry);
+  assert.deepEqual(plan.taskNames, ['HosoTimetable', 'HosoTimetable-Watchdog']);
+  assert.equal(plan.taskArgs.watchdog.trigger, 'LogonTrigger -AtLogOn', '登录触发必须保留');
+  assert.equal(plan.taskArgs.watchdog.repetitionInterval, '2min');
+  assert.equal(plan.taskArgs.watchdog.repetitionDuration, 'unlimited');
+  assert.equal(fs.existsSync(dataDir), false, '-DryRun 不得创建数据目录');
+
+  const installText = read(path.join(SCRIPTS, 'install-windows.ps1'));
+  // 第二触发：+1min 起的 Once 时间触发（PT2M/P3650D），与登录触发组成数组传给 -Trigger
+  assert.match(installText, /\$watchdogRepeatTrigger = New-ScheduledTaskTrigger -Once -At \(Get-Date\)\.AddMinutes\(1\) -RepetitionInterval \(New-TimeSpan -Minutes 2\) -RepetitionDuration \(New-TimeSpan -Days 3650\)/, '必须注册 +1min 起的时间触发');
+  assert.match(installText, /\$watchdogTriggers = if \(\$null -ne \$watchdogRepeatTrigger\) \{ @\(\$watchdogTrigger, \$watchdogRepeatTrigger\) \} else \{ @\(\$watchdogTrigger\) \}/, '双触发数组与单触发降级必须同时存在');
+  assert.match(installText, /Register-ScheduledTask -TaskName \$WATCHDOG_TASK -Action \$watchdogAction -Trigger \$watchdogTriggers/, '看门狗注册必须传双触发数组');
+  // 降级路径：构造失败时把重复挂回登录触发，并给出警告
+  assert.match(installText, /\$repetition = \(New-ScheduledTaskTrigger -Once -At \(Get-Date\) -RepetitionInterval \(New-TimeSpan -Minutes 2\) -RepetitionDuration \(New-TimeSpan -Days 3650\)\)\.Repetition/);
+  assert.match(installText, /\$watchdogTrigger\.Repetition = \$repetition/);
+  assert.match(installText, /警告：无法建立立即重复的触发，已降级为登录触发上的重复/);
+
+  // 只读构造同样的触发对象，验证 PT2M/P3650D/+1min 与降级后的 Repetition 契约；
+  // 全程不调用 Register-ScheduledTask，不注册任何真实任务。
+  const probe = await runPs(
+    t,
+    `$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $user
+$repeat = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)
+$both = @($logon, $repeat)
+$fallback = New-ScheduledTaskTrigger -AtLogOn -User $user
+$fallback.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)).Repetition
+@{ count = $both.Count; classes = @($both | ForEach-Object { [string]$_.CimClass.CimSystemProperties.ClassName }); interval = [string]$repeat.Repetition.Interval; duration = [string]$repeat.Repetition.Duration; startOffsetSec = [math]::Round((([datetime]::Parse([string]$repeat.StartBoundary, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime() - [datetime]::UtcNow).TotalSeconds); fallbackClass = [string]$fallback.CimClass.CimSystemProperties.ClassName; fallbackInterval = [string]$fallback.Repetition.Interval; fallbackDuration = [string]$fallback.Repetition.Duration } | ConvertTo-Json -Compress -Depth 5`,
+  );
+  assert.equal(probe.code, 0, `stdout=${probe.stdout}\nstderr=${probe.stderr}`);
+  const out = jsonOut(probe);
+  assert.equal(out.count, 2, '双触发数组必须含登录触发与时间触发');
+  assert.deepEqual(out.classes, ['MSFT_TaskLogonTrigger', 'MSFT_TaskTimeTrigger']);
+  assert.equal(out.interval, 'PT2M');
+  assert.equal(out.duration, 'P3650D');
+  assert.ok(Math.abs(out.startOffsetSec - 60) < 30, `时间触发须从约 +1min 开始，实际 ${out.startOffsetSec}s`);
+  assert.equal(out.fallbackClass, 'MSFT_TaskLogonTrigger');
+  assert.equal(out.fallbackInterval, 'PT2M', '降级后重复间隔仍须为 2 分钟');
+  assert.equal(out.fallbackDuration, 'P3650D');
+
+  const after = await listTasks();
+  assert.equal(after.stdout.trim(), before.stdout.trim(), '计划任务列表不得变化（未注册真实任务）');
 });
 
 test('端口 health 判定：本服务 ok、连接拒绝 down、其他 app/坏 JSON foreign、refreshing + refreshStartedAt>90s 为 hang', { skip: SKIP }, async (t) => {
