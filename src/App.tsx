@@ -297,7 +297,8 @@ export default function App() {
         </main>
       )}
 
-      <Footer />
+      {/* 首载 GET 未返回前不渲染页脚：否则页脚会短暂出现在首屏，随后被正文推走产生大幅 CLS。 */}
+      {phase !== 'loading' ? <Footer /> : null}
 
       {toast ? (
         <div className="ef-toast hoso-toast" role="status" aria-live="polite">
