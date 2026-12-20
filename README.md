@@ -1,0 +1,102 @@
+# 放送表（Anime Timetable）
+
+个人当季新番周表：按北京时间（UTC+8）排进这一周的放送时间表。单仓库 Node ESM 项目，服务端只监听本机回环地址，浏览器与 Node 共用 `shared/` 里的无依赖纯函数。数据来自 AniList 公共 GraphQL 接口与 bangumi-data 快照，出版时间、封面、中文名按各自许可与版权说明使用，详见 `THIRD-PARTY-NOTICES.md`。
+
+## 环境与前提
+
+- Windows 10/11，Node.js 20.19 或更高（`node --version` 确认）。
+- 首次需要联网安装依赖和准备首份缓存；此后断网可用旧缓存浏览。
+- 只在本机使用：默认 `127.0.0.1:8787`，不监听局域网或公网，不提供 CORS。
+
+## 快速开始
+
+```bash
+npm install
+npm run dev
+```
+
+`npm run dev` 用 concurrently 并行拉起开发 API（`--port 8788 --data-dir .dev-data --dev-api`）与 Vite `5173`，代理 `/api` 到 `http://127.0.0.1:8788`，不触碰生产 `8787` 与生产数据。开发页面访问 `http://127.0.0.1:5173`。
+
+生产与常用命令：
+
+```bash
+npm run build            # 类型检查 + 构建前端到 dist/
+npm start                # 启动生产 API（默认 8787）
+npm run refresh          # 本机生成或刷新一份缓存，不启动服务
+npm run doctor           # 只读诊断，逐项 [OK]/[WARN]/[FAIL]
+npm run typecheck        # tsc --noEmit
+npm test                 # 离线单测：node --test "server/__tests__/*.test.js"
+npm run verify           # typecheck + 离线测试 + build
+npm run test:e2e         # build + Playwright（P1–P18，离线拦截 /api/*）
+npm run test:live        # 可选联网冒烟：AniList 极简查询 + jsDelivr HEAD，60 秒总超时
+```
+
+后台常驻（Windows，普通用户权限即可，无需管理员）：
+
+```bash
+npm run service:install     # 预检、构建、注册登录自启与看门狗、启动服务
+npm run service:status     # 只读查看常驻模式、任务、health、端口与 doctor 关键项
+npm run service:uninstall  # 注销任务/启动项/启动器并停止服务，默认保留数据
+npm run service:start      # 手动拉起本服务
+npm run service:stop       # 只停止本服务（按 pid + runtime 路径 + 命令行校验）
+```
+
+安装/升级内部只调用 `npm run build:next`（写到 `dist.next/`），绝不调用会清空运行中 `dist/` 的 `npm run build`。安装器会跑 `npm.cmd run typecheck`、`npm.cmd test`、`npm.cmd run build:next` 三道门禁后再切换目录。
+
+访问地址：构建并启动后打开 **http://127.0.0.1:8787**。`/api/health` 是唯一机器可读状态，身份字段为 `app='hoso-timetable'`。
+
+## 数据目录与重置
+
+默认数据目录为 `%LOCALAPPDATA%\HosoTimetable`，可用环境变量 `HOSO_DATA_DIR` 覆盖（非 Windows 平台默认 `~/.local/state/hoso-timetable`，可用 `XDG_STATE_HOME` 改变）。目录内容：
+
+| 相对路径 | 用途 |
+| --- | --- |
+| `data/schedule.json` | 校验通过的周排期快照（契约 `shared/schedule.schema.json`，`schemaVersion:1`） |
+| `data/status.json` | 刷新状态、自动补刷退避进度 |
+| `data/refresh.lock` | 单飞刷新锁 |
+| `cache/` | bangumi-data 远端快照缓存（含 ETag） |
+| `logs/` | `server.log`、`watchdog.log`、`install.log`，单文件 5MB 轮转 1 份 |
+| `runtime/` | 后台独立使用的 `node-<版本>-<哈希前8位>.exe` 副本 |
+| `launcher/` | 安装器生成的隐藏启动器（VBS 或 PowerShell） |
+| `config.json` | 仅 `host` 与 `port` 两个键 |
+| `install-state.json` | 安装状态（版本、任务名、模式、端口、项目根等） |
+
+**重置缓存**：先 `npm run service:stop`（或 `npm run service:uninstall`，不带 `-PurgeData`）停掉服务，备份需要的 `data/` 内容后删除 `data/schedule.json`；服务或 `npm run refresh` 启动时会按契约自动重建，损坏文件会被隔离成 `schedule.corrupt-<时间戳>.json` 而不是直接删除。不要手工编辑 JSON，校验失败会被视为损坏。
+
+## 配置优先级
+
+优先级从高到低：**命令行参数 > 环境变量 > `<数据目录>/config.json` > 默认值**。
+
+- 命令行：`--port`、`--host`、`--data-dir`、`--dev-api`（也支持 `--port=9000` 形式）。
+- 环境变量：`HOSO_PORT`、`HOSO_HOST`、`HOSO_DATA_DIR`、`HOSO_ADMIN_TOKEN`、`HOSO_HTTPS_PROXY`（回退 `HTTPS_PROXY` / `https_proxy`）。
+- `config.json` **仅读取 `host` 与 `port`**（非敏感项），示例 `{"port": 8787}`；端口范围 1024–65535。改端口后需重新安装服务。
+- 代理：网络受限时设置 `HOSO_HTTPS_PROXY` 即可，诊断输出只显示“代理：已启用/未启用”，日志与 health 都不写代理 URL、令牌或请求头，**不要在任何配置文件里写明文凭据**。
+- 令牌：仅当把 `host` 改为非回环地址时才必须提供 `HOSO_ADMIN_TOKEN`（否则启动退出码 2）；本机回环使用不需要令牌。令牌用 SHA-256 加常量时间比较，不进日志、错误响应、health 与前端存储。
+
+业务时间一律使用 `Asia/Shanghai`，每天 04:00 自动刷新，周窗口为半开区间 `[周一 00:00, 下周一 00:00)`。
+
+## 目录结构
+
+```text
+shared/           北京时间、倒计时、搜索、格式化与 UI 状态纯函数（含 .d.ts 与契约）
+server/            Express API、单飞刷新、原子缓存、调度、安全、诊断与 CLI
+src/              React 19 + Vite 8 前端与样式
+src/vendor/endfield/  endfield-ui 资产与随附 LICENSE
+public/           theme-init.js、favicon.svg
+scripts/          PowerShell 安装、卸载、状态、控制、看门狗与公共库
+test/fixtures/    测试夹具（均标注“测试数据”）
+tests/e2e/         Playwright 规格与夹具服务器（均标注“测试数据”）
+tests/live/        可选联网冒烟
+docs/runbook.md    运维手册
+THIRD-PARTY-NOTICES.md  第三方许可与署名汇总
+```
+
+`test/fixtures/` 与 `tests/e2e/` 中的夹具均为**测试数据**，只用于离线测试，不进入生产构建或界面，文档不把示例数据当作真实排期。
+
+## 许可与署名
+
+本项目为个人非商业使用。依赖的精确版本以 `package-lock.json` 为准；React、Vite、Express 等 MIT，TypeScript 与 Playwright 为 Apache-2.0，bangumi-data 为 **CC-BY-4.0**（数据来源 Bangumi 社区，页脚与本文件均署名），两套字体为 **OFL-1.1**，`endfield-ui` 资产为 **PolyForm Noncommercial 1.0.0**（许可副本在 `src/vendor/endfield/LICENSE`），Node.js 运行时为 MIT。完整清单、版权与许可链接见 `THIRD-PARTY-NOTICES.md`；页脚含 AniList 非官方隶属声明、CC BY 4.0 署名、字体 OFL 声明与封面版权归属。AniList 封面仅在本机显示，不再分发。
+
+## 常见问题与运维
+
+连接被拒、数据未到达、自动更新失败、端口占用、升级失败、卸载残留等逐项排查与处置见 **docs/runbook.md**；先跑 `npm run service:status` 与 `npm run doctor` 通常就能定位。AniList 限流、本机时钟偏差、已启用代理等诊断项也由 `npm run doctor` 给出中文建议。

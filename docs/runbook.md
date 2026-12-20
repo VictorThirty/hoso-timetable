@@ -1,0 +1,110 @@
+# 运维手册（放送表）
+
+本手册对应设计规格 §8.3，配合 `README.md` 使用。默认访问地址 `http://127.0.0.1:8787`，默认数据目录 `%LOCALAPPDATA%\HosoTimetable`（下称 `<DATA_DIR>`，可用 `HOSO_DATA_DIR` 覆盖）。所有命令在普通（非管理员）PowerShell 或终端执行即可。开始排查前先跑两条只读命令：`npm run service:status` 与 `npm run doctor`。`test/fixtures/`、`tests/e2e/` 里的数据一律是**测试数据**，不是真实排期，不要拿它们核对线上条目。
+
+## 症状速查表（§8.3 全表）
+
+| 现象 | 排查 | 处置 | 验证 |
+| --- | --- | --- | --- |
+| 打开 `127.0.0.1:8787` 连接被拒 | `npm run service:status`；`npm run doctor`；看 `logs/watchdog.log` 与 `install.log` | `npm run service:start`，或重新 `npm run service:install`；看门狗在约 2–4 分钟内自动拉起（启动文件夹回退模式无看门狗，按提示重装） | health 200 且 `app=hoso-timetable` |
+| 页面“数据暂时没有到达” | `npm run doctor` 看 AniList 连通/代理/时钟；查 `server.log` 的 `errorCode/runId` | 恢复网络/代理或等待退避；点击“重试更新”；不可达时用 `HOSO_HTTPS_PROXY` | 刷新成功或 GET 200 |
+| 黄旗“自动更新失败，正在使用旧数据” | 看 `lastError`、`server.log` 中 `refresh.failure`；doctor 查限流/超时 | 网络恢复后命令栏更新；检查系统时间偏差；持续 429 时等一个窗口 | 新 `generatedAt`、成功 toast |
+| 周一/跨季仍显示上周旧数据 | health 的 `cache.weekStartDate`、`isStale`；日志是否有 `schedule.due` 和失败 | 若看门狗未跑：查任务/看门狗日志；手动“更新数据”；必要时重装 | `meta.weekStartDate` 为当前周一，`isStale=false` |
+| 04:00 没自动更新但 04:30 后恢复 | 电脑可能休眠/关机；看 `server.log` 启动/补刷记录 | 无需处理，唤醒/启动后看门狗应补刷；若未补刷，确认看门狗任务与 `status.json` 退避是否到上限 | 日志出现补刷成功 |
+| 缓存损坏（health 无数据） | 看 `logs/server.log` 的 `cache.corrupt` 与 `schedule.corrupt-*` | 服务会自动重刷；失败按上条处理；不要手动改 JSON | 新的 `schedule.json` 通过校验，隐藏 error |
+| 端口 8787 被占用 | `npm run doctor` 显示占用 PID/进程名 | 停占用程序，或改 `<DATA_DIR>/config.json` 的 `port` 后重新安装服务 | health 在新端口返回 200 |
+| 登录后服务没起 / 计划任务报错 | `Get-ScheduledTask HosoTimetable`、`Get-ScheduledTaskInfo`；`install-state.json.mode`；`logs/install.log` | 重新 `npm run service:install`；若回退启动文件夹，检查 `shell:startup` 的 `.lnk` 与 VBS 是否被安全软件拦截 | 任务 Running 或看门狗拉起；health 200 |
+| 升级失败 | 查看 `install.log` 最后失败步骤；`dist.prev`/旧启动器是否恢复；旧服务是否在跑 | 修复后重跑 `npm run service:install`；手动恢复：把 `dist.prev` 改回 `dist` 并按旧 `install-state.json` 启动 | 旧/新版本 health 正常 |
+| 卸载后仍有进程/自启 | `npm run service:status`；任务计划程序；启动文件夹 | `npm run service:uninstall -- -PurgeData`（确认数据目录），手动结束残留前先确认命令行路径 | 任务/快捷方式/端口全部消失 |
+| 页面中文名多为原名 | 查 `meta.sources.bangumiData.mode` 与 unmatched；doctor 看 jsDelivr | 会自动用本地快照；检查 `node_modules/bangumi-data` 是否完整、重新安装 | mode 非 `none`，中文命中恢复 |
+| 更新按钮一直忙碌 | health `refreshing` 与 `lastAttempt`；日志是否有锁/挂死 | 等 55 秒；挂死由看门狗 90 秒检测重启；或 `npm run refresh` 看错误 | 请求返回 200 或可读错误 |
+
+说明：手动 `POST /api/refresh` 成功后有 10 秒冷却（失败也冷却，返回 429 与 `Retry-After`）；自动刷新、看门狗与 CLI 不受手动冷却限制。整轮刷新硬上限 55 秒，单请求超时 15 秒，最多 3 次尝试并带退避与抖动；AniList 限流（429）会按 `Retry-After` 等待，本机时钟偏差超过 5 分钟只告警不擅自改系统时间。代理设置用 `HOSO_HTTPS_PROXY`，诊断只报告“代理：已启用/未启用”，不写代理 URL 或明文凭据。
+
+## 日志与事件
+
+- `logs/server.log`：JSON Lines，一行一个 JSON，字段 `ts`（ISO UTC）、`level`（info/warn/error）、`event`、`runId?`、`trigger?`、`durationMs?`、`code?`、`message?`、`attempt?`、`data?`（`data` 只放 `pages`、`items`、`hits` 等白名单小字段，不记录令牌、代理 URL 或原始响应）。事件至少包含：
+  - `server.start`：版本、端口、数据目录、启动器信息。
+  - `refresh.start`：触发来源与 runId。
+  - `refresh.retry`：尝试序号与错误码。
+  - `refresh.success`：`durationMs`、`weekTotal`、`seasonTotal`、`requests`、`bangumiMode`。
+  - `refresh.failure`：错误码与中文原因。
+  - `cache.corrupt`：损坏快照被隔离为 `schedule.corrupt-<时间戳>.json`。
+  - `refresh.backoff`：自动补刷退避（`T+0/+2m/+15m/+1h/+4h`，最多 5 次）。
+  - `schedule.due`：04:00 定时或周切换触发。
+  - `http.error`：5xx 响应。
+  - `server.stop`：正常停止。
+- `logs/watchdog.log`：纯文本一行一个事件（时间、ok/fail/foreign/hang、动作），`logs/watchdog.state.json` 与 `logs/watchdog.last` 保存连续失败计数与 2 分钟节流时间戳。
+- `logs/install.log`：只增写安装、升级、回滚、卸载步骤与结果。
+- 轮转：`server.log` 与 `watchdog.log` 各 5MB 轮转 1 份（`.1`），启动时检查一次；写日志失败降级为 console，不影响主流程，`npm run doctor` 会提示数据目录权限问题。
+
+查看最近事件的示例（只读）：
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\HosoTimetable\logs\server.log" -Tail 40
+Get-Content "$env:LOCALAPPDATA\HosoTimetable\logs\watchdog.log" -Tail 40
+```
+
+## `npm run doctor` 逐项解释
+
+只读诊断，不提交刷新、不修改配置；输出 `[OK]/[WARN]/[FAIL]` 与中文建议，存在 FAIL 时退出码非 0。
+
+| 检查项 | 含义 | 常见建议 |
+| --- | --- | --- |
+| `node` | Node.js 版本是否 ≥20.19 | 升级 Node.js |
+| `projectRoot` | 项目路径是否存在 | 检查安装目录 |
+| `dist` | `dist/index.html` 是否存在 | 先 `npm run build`；`--dev-api` 模式由 Vite 提供前端，仅告警 |
+| `service` | 两个计划任务或启动项快捷方式是否存在 | 重新 `npm run service:install` |
+| `health` | health 身份 `app='hoso-timetable'`、版本、缓存状态 | 服务未运行用 `npm start`；缓存 missing/corrupt 用 `npm run refresh` |
+| `port` | 端口是否空闲或由本服务监听，其他占用者报 FAIL | 修改 `<DATA_DIR>/config.json` 的 `port` |
+| `dataDir` | 数据目录可写、可用空间 ≥250MB | 检查权限或换 `HOSO_DATA_DIR` |
+| `anilist` | AniList 极简查询延迟（直连/代理） | 检查网络或代理 |
+| `jsdelivr` | jsDelivr 上 bangumi-data 元数据的 HEAD 延迟 | 检查网络或代理 |
+| `proxy` | 代理：已启用/未启用（不显示 URL） | 无需处理 |
+| `clock` | 本机时钟与响应 `Date` 偏差 >5 分钟告警 | 校准系统时间 |
+
+`npm run service:status` 额外打印常驻模式（`scheduled-task` / `startup-folder` / `not-installed`）、`Get-ScheduledTaskInfo` 的上次运行时间与结果、health 摘要（cache/state、generatedAt、nextRefreshAt、version、pid）、端口监听者 PID/进程名，以及 doctor 的关键项；它不修改任何东西。
+
+## 看门狗与挂死判定
+
+`HosoTimetable-Watchdog` 每 2 分钟巡检一次：health 为 200 且 `app === 'hoso-timetable'` 视为正常；端口无监听且连续 2 次检查失败才经启动器拉起；`refreshing === true` 且本次刷新开始时间 `refreshStartedAt` 距当前 >90 秒（连续两次确认）才判定挂死并停服重启，绝不读完成时间 `lastAttempt.at`；端口在监听但 health 不符或不可解析时只记日志、不杀进程，交由 doctor 与本手册处理。拉起动作节流 2 分钟，登录或主任务刚启动后 30 秒宽限，连续失败不改变任何配置或缓存。进程停止只按 health 的 pid，并校验可执行路径属于 `<DATA_DIR>/runtime/` 且命令行含本项目 `server/index.js`，绝不泛杀所有 Node 进程。
+
+## 升级失败与回滚恢复
+
+安装器在停服前完成 `npm.cmd run typecheck`、`npm.cmd test`、`npm.cmd run build:next` 三道门禁（升级只调用 `npm run build:next`，产物在 `dist.next/`，绝不调用会清空运行中 `dist/` 的 `npm run build`），再依次做目录切换 `dist` → `dist.prev`、`dist.next` → `dist`，写入新启动器与 `install-state.json`，启动后轮询 health 最多 30 秒并要求 `app`、`version`、端口与缓存状态匹配，再验证 `GET /` 可读。
+
+失败时自动停新服务，恢复 `dist.prev` → `dist`、旧 `nodeExe`/旧启动器/旧 `install-state.json`，重新启用旧任务并验证旧 health，日志写入 `install.log` 且以非 0 退出。若输出 `rollback-failed`（旧服务未能自动恢复），手动步骤：
+
+1. `npm run service:status` 与 `npm run doctor` 确认端口、任务与版本。
+2. 查看 `<DATA_DIR>/logs/install.log` 最后失败步骤，确认项目根下 `dist.prev` 仍在。
+3. 停止残留的本服务进程（先核对命令行路径），把 `dist.prev` 改回 `dist`。
+4. 按旧 `install-state.json` 记录的 `mode` 恢复任务或启动项，必要时重跑 `npm run service:install` 让安装器按当前落盘状态重新推导动作。
+5. 用 `/api/health` 确认身份与版本，`npm run service:status` 与 `npm run doctor` 复核。
+
+## 重置缓存与数据恢复
+
+1. `npm run service:stop`（或 `npm run service:uninstall`，不要带 `-PurgeData`）。
+2. 备份 `<DATA_DIR>/data/`；删除 `data/schedule.json` 即完成重置，服务启动或 `npm run refresh` 会按 `shared/schedule.schema.json` 自动重建。
+3. 若只想重建中文名数据，可删除 `<DATA_DIR>/cache/` 下的 bangumi-data 快照缓存，服务会回退到 `node_modules/bangumi-data` 本地快照。
+4. `schedule.corrupt-*` 是隔离文件，不会自动删除；确认不需要后自行清理。
+5. 启动 `npm start` 或 `npm run service:install`，用 `/api/health` 与页面确认 `cache.state` 正常、`generatedAt` 为新值。
+
+## 卸载与残留处理
+
+`npm run service:uninstall` 默认注销 `HosoTimetable` 与 `HosoTimetable-Watchdog`、删除启动文件夹的 `HosoTimetable.lnk`、停止本服务并确认端口释放、删除 `<DATA_DIR>/launcher` 与 `install-state.json`，**保留** `data/`、`cache/`、`logs/`、`runtime/` 供再次安装复用。
+
+验证残留：`npm run service:status`、`Get-ScheduledTask HosoTimetable,HosoTimetable-Watchdog`、启动文件夹（`shell:startup`）、`Get-NetTCPConnection -State Listen -LocalPort 8787`。若仍有进程，先确认其命令行指向本项目的 `server/index.js`，再结束；不要按 `node.exe` 泛杀。
+
+`-PurgeData` 的删除边界：只删除通过校验的本应用数据目录（路径等于默认 `%LOCALAPPDATA%\HosoTimetable` 或当前 `HOSO_DATA_DIR` 配置目录，且存在 `install-state.json` 标记），绝不递归删除未知目录。建议只在临时数据目录副本上验证此边界，例如：
+
+```powershell
+$copy = Join-Path $env:TEMP "hoso-purge-test-$PID"
+Copy-Item "$env:LOCALAPPDATA\HosoTimetable" $copy -Recurse
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/uninstall-windows.ps1 -DataDir $copy -PurgeData -DryRun
+```
+
+确认 `-DryRun` 输出的计划只涉及该临时目录后，再决定是否实地执行；卸载默认不带 `-PurgeData`，绝不对默认生产数据目录使用清除选项。清除后残留的 `dist.prev`、`launcher.next` 等项目内回滚料与日志文件按实际需要人工检查，不属于数据目录删除范围。
+
+## 数据核对
+
+需要核对真实数据时运行 `npm run refresh`，然后读取 `<DATA_DIR>/data/schedule.json` 独立重算：`items.length === meta.weekTotal === sum(meta.dayCounts)`、不同 `mediaId` 数、`airingAt` 全落在 `[meta.weekStart, meta.weekEnd)`、中文标题命中数与 `meta.sources.bangumiData` 的 `idHits`/`titleHits`/`unmatched` 一致、`seasonTotal` 与当季分页去重结果一致。测试数据夹具不参与这些核对。
