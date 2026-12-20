@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -350,4 +351,59 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
     expect(audit.font).toContain('Noto Sans SC');
     await expectNoHorizontalOverflow(page);
   }
+});
+
+/**
+ * Task 4 单文件离线页（plan Review Focus 5）：以 file:// 双击打开构建产物，
+ * 断言双行字标、切角分层、内嵌 serverNow 与零控制台错误。旧产物应 RED，重构建后 GREEN。
+ */
+test('[VISUAL-STANDALONE] 单文件离线页 file:// 外观与双行字标', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+  const standaloneUrl = pathToFileURL(path.resolve('番剧时间表.html')).href;
+  await page.goto(standaloneUrl);
+
+  const h1 = page.locator('h1');
+  const hollow = page.locator('.hoso-hero-hollow');
+  await expect(h1).toHaveText('本周放送');
+  await expect(hollow).toHaveText('THIS WEEK');
+
+  // 双行独立：空心行在正常流（static），顶边在实心 h1 底边之下，不重叠。
+  await expect(hollow).toHaveCSS('position', 'static');
+  const h1Box = await h1.boundingBox();
+  const hollowBox = await hollow.boundingBox();
+  expect(h1Box).not.toBeNull();
+  expect(hollowBox).not.toBeNull();
+  expect(hollowBox!.y).toBeGreaterThan(h1Box!.y + h1Box!.height - 2);
+
+  // 切角分层：主按钮左上 135deg、下一部右上、周列左上（新角度）。
+  const ctaMask = await page.locator('.hoso-hero-cta').evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return cs.maskImage || cs.webkitMaskImage;
+  });
+  expect(ctaMask).toContain('135deg');
+  const nextClip = await page.locator('.hoso-next').evaluate((el) => getComputedStyle(el).clipPath);
+  expect(nextClip).toMatch(/calc\(100% - \d+(?:\.\d+)?px\) 0px/);
+  expect(nextClip).toMatch(/100% \d+(?:\.\d+)?px/);
+  expect(nextClip).not.toContain('100% calc(100% - 10px)');
+  const railClip = await page.locator('.hoso-rail-day').first().evaluate((el) => getComputedStyle(el).clipPath);
+  expect(railClip).toContain('polygon');
+  expect(railClip).toMatch(/\d+(?:\.\d+)?px 0px/);
+  expect(railClip).toMatch(/0px \d+(?:\.\d+)?px/);
+
+  // 内嵌快照带 serverNow（字符串且可解析），双击即用。
+  const serverNow = await page.evaluate(() =>
+    (window as unknown as { __HOSO_STANDALONE_DATA__?: { serverNow?: unknown } })
+      .__HOSO_STANDALONE_DATA__?.serverNow,
+  );
+  expect(typeof serverNow).toBe('string');
+  expect(Number.isNaN(Date.parse(serverNow as string))).toBe(false);
+
+  // 无控制台错误（等一拍让首屏稳定）。
+  await page.waitForTimeout(300);
+  expect(consoleErrors, `file:// 控制台错误: ${consoleErrors.join(' | ')}`).toEqual([]);
 });
