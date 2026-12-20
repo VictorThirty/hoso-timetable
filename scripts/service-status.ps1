@@ -32,6 +32,7 @@ $mainTask = $null
 $watchdogTask = $null
 try { $mainTask = Get-ScheduledTask -TaskName $MAIN_TASK -ErrorAction SilentlyContinue } catch { }
 try { $watchdogTask = Get-ScheduledTask -TaskName $WATCHDOG_TASK -ErrorAction SilentlyContinue } catch { }
+$missingTasks = @()
 foreach ($pair in @(
   @{ Name = $MAIN_TASK; Task = $mainTask },
   @{ Name = $WATCHDOG_TASK; Task = $watchdogTask }
@@ -39,6 +40,7 @@ foreach ($pair in @(
   $name = $pair.Name
   $task = $pair.Task
   if ($null -eq $task) {
+    $missingTasks += $name
     Write-Output "任务 $name：不存在"
     continue
   }
@@ -69,6 +71,11 @@ if ($listener -gt 0) {
 
 if ($mode -eq 'not-installed') {
   Write-Output '尚未安装后台常驻：请运行 npm run service:install 安装登录自启；安装失败时检查任务计划服务是否可用。'
+  exit 1
+}
+if ($mode -eq 'scheduled-task' -and $missingTasks.Count -gt 0) {
+  Write-Output "后台常驻任务缺失（$($missingTasks -join '、')）：请重新运行 npm run service:install 恢复任务；任务计划不可用时安装器会回退到启动文件夹。"
+  Write-Output '可先运行 npm run service:status 复核，再运行 npm run doctor 查看诊断。'
   exit 1
 }
 if ($mode -eq 'startup-folder') {

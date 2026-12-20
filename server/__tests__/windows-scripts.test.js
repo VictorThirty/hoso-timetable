@@ -212,14 +212,14 @@ $badNext = Test-Path (Join-Path ${q(badRoot)} 'dist.next/index.html')
 });
 
 test('Invoke-HosoUpgradeSwap 事务：新版本 health 失败时恢复旧 dist/launcher/install-state 并重启旧版本；成功路径提交新版本', { skip: SKIP }, async (t) => {
-  function scenario(name, { withOld = true } = {}) {
+  function scenario(name, { withOld = true, oldLauncher = 'start-hidden.vbs', oldMode = 'scheduled-task' } = {}) {
     const root = path.join(makeTempDir(t), `项目 ${name} 空格`);
     const dataDir = path.join(root, '数据 目录');
-    const oldState = JSON.stringify({ version: '1.0.0', dist: 'dist', runtime: 'runtime', nodeExe: 'node-1.0.0.exe', launcher: 'launcher', mode: 'scheduled-task', taskNames: ['HosoTimetable', 'HosoTimetable-Watchdog'], port: 8787, projectRoot: root, installedAt: '2026-01-01T00:00:00Z' });
+    const oldState = JSON.stringify({ version: '1.0.0', dist: 'dist', runtime: 'runtime', nodeExe: 'node-1.0.0.exe', launcher: 'launcher', mode: oldMode, taskNames: oldMode === 'scheduled-task' ? ['HosoTimetable', 'HosoTimetable-Watchdog'] : [], port: 8787, projectRoot: root, dataDir, installedAt: '2026-01-01T00:00:00Z' });
     if (withOld) {
       write(path.join(root, 'dist', 'index.html'), 'OLD-DIST-BYTES');
       write(path.join(root, 'dist', 'assets', 'old.js'), 'OLD-ASSET');
-      write(path.join(dataDir, 'launcher', 'start-hidden.vbs'), 'OLD-LAUNCHER-BYTES');
+      write(path.join(dataDir, 'launcher', oldLauncher), 'OLD-LAUNCHER-BYTES');
       write(path.join(dataDir, 'install-state.json'), oldState);
     }
     write(path.join(root, 'dist.next', 'index.html'), 'NEW-DIST-BYTES');
@@ -231,16 +231,20 @@ test('Invoke-HosoUpgradeSwap 事务：新版本 health 失败时恢复旧 dist/l
   const fail = scenario('fail');
   const abort = scenario('abort');
   const first = scenario('first', { withOld: false });
+  // 旧安装是 powershell 启动器 + 启动文件夹模式；新安装是 vbs + 计划任务模式
+  const mode = scenario('mode', { oldLauncher: 'start-hidden.ps1', oldMode: 'startup-folder' });
 
   const result = await runPs(
     t,
     `${DOT_SOURCE}
-function New-Ctx([string]$root, [string]$dataDir, [string]$mode) {
-  $script:currentVersion = if ('$mode' -eq 'none') { '' } else { '1.0.0' }
+function New-Ctx([string]$root, [string]$dataDir, [string]$target) {
+  $script:currentVersion = '1.0.0'
   $script:startCalls = 0
   $script:stopCalls = 0
-  $script:target = $mode
-  $newState = @{ version = '1.1.0'; dist = 'dist'; runtime = 'runtime'; nodeExe = 'node-20.19.0-abcd1234.exe'; launcher = 'launcher'; mode = 'scheduled-task'; taskNames = @('HosoTimetable','HosoTimetable-Watchdog'); port = 8787; projectRoot = $root; installedAt = '2026-12-20T00:00:00Z' }
+  $script:target = $target
+  $script:ctxData = $dataDir
+  $script:startObserved = @()
+  $newState = @{ version = '1.1.0'; dist = 'dist'; runtime = 'runtime'; nodeExe = 'node-20.19.0-abcd1234.exe'; launcher = 'launcher'; mode = 'scheduled-task'; taskNames = @('HosoTimetable','HosoTimetable-Watchdog'); port = 8787; projectRoot = $root; dataDir = $dataDir; installedAt = '2026-12-20T00:00:00Z' }
   $stop = {
     $script:stopCalls++
     if ($script:target -eq 'abort') { throw 'StopService 失败' }
@@ -249,6 +253,10 @@ function New-Ctx([string]$root, [string]$dataDir, [string]$mode) {
   }
   $start = {
     $script:startCalls++
+    # 与安装器 -StartService 相同：每次启动都从当前落盘状态与 launcher 实际文件推导
+    $state = Get-HosoInstallState $script:ctxData
+    $action = Get-HosoLauncherAction $script:ctxData
+    $script:startObserved += ('{0}|{1}' -f [string](Get-HosoProp $state 'mode'), $action.LauncherMode)
     if ($script:target -eq 'ok') { $script:currentVersion = '1.1.0' }
     elseif ($script:target -eq 'fail') { if ($script:startCalls -eq 1) { $script:currentVersion = '1.1.0-broken' } else { $script:currentVersion = '1.0.0' } }
     else { $script:currentVersion = '1.1.0-broken' }
@@ -259,11 +267,12 @@ function New-Ctx([string]$root, [string]$dataDir, [string]$mode) {
 }
 function Snapshot([string]$root, [string]$dataDir) {
   $dist = Join-Path $root 'dist/index.html'
-  $launcher = Join-Path $dataDir 'launcher/start-hidden.vbs'
+  $launcherDir = Join-Path $dataDir 'launcher'
+  $launcher = if (Test-Path -LiteralPath $launcherDir) { @(Get-ChildItem -LiteralPath $launcherDir -File -Force | Select-Object -First 1) } else { @() }
   $state = Join-Path $dataDir 'install-state.json'
   @{
     dist = if (Test-Path $dist) { [IO.File]::ReadAllText($dist) } else { '' }
-    launcher = if (Test-Path $launcher) { [IO.File]::ReadAllText($launcher) } else { '' }
+    launcher = if ($launcher.Count -gt 0) { [IO.File]::ReadAllText($launcher[0].FullName) } else { '' }
     state = if (Test-Path $state) { [IO.File]::ReadAllText($state) } else { '' }
     finalVersion = if ($script:lastFinal -and $script:lastFinal.Health) { [string]$script:lastFinal.Health.version } else { '' }
   }
@@ -273,11 +282,14 @@ foreach ($case in @(
   @{ name = 'ok'; root = ${q(ok.root)}; data = ${q(ok.dataDir)} },
   @{ name = 'fail'; root = ${q(fail.root)}; data = ${q(fail.dataDir)} },
   @{ name = 'abort'; root = ${q(abort.root)}; data = ${q(abort.dataDir)} },
-  @{ name = 'first'; root = ${q(first.root)}; data = ${q(first.dataDir)} }
+  @{ name = 'first'; root = ${q(first.root)}; data = ${q(first.dataDir)} },
+  @{ name = 'mode'; root = ${q(mode.root)}; data = ${q(mode.dataDir)}; behavior = 'fail' }
 )) {
-  $r = New-Ctx $case.root $case.data $case.name
+  $behavior = $case.name
+  if ($case.ContainsKey('behavior')) { $behavior = $case.behavior }
+  $r = New-Ctx $case.root $case.data $behavior
   $script:lastFinal = $r.FinalHealth
-  $out[$case.name] = @{ status = $r.Status; finalVersion = if ($r.FinalHealth -and $r.FinalHealth.Health) { [string]$r.FinalHealth.Health.version } else { '' }; files = (Snapshot $case.root $case.data); stopCalls = $script:stopCalls; startCalls = $script:startCalls }
+  $out[$case.name] = @{ status = $r.Status; finalVersion = if ($r.FinalHealth -and $r.FinalHealth.Health) { [string]$r.FinalHealth.Health.version } else { '' }; files = (Snapshot $case.root $case.data); stopCalls = $script:stopCalls; startCalls = $script:startCalls; startObserved = $script:startObserved }
 }
 $out | ConvertTo-Json -Compress -Depth 8`,
   );
@@ -306,6 +318,13 @@ $out | ConvertTo-Json -Compress -Depth 8`,
   assert.equal(out.first.files.dist, '', '首次安装失败需移除本次新 dist');
   assert.equal(out.first.files.launcher, '');
   assert.equal(out.first.files.state, '');
+
+  // 回滚后 -StartService 必须看到旧状态/旧启动器，而不是新版本的 mode/launcherMode
+  assert.equal(out.mode.status, 'rolled-back');
+  assert.equal(out.mode.files.state, mode.oldState);
+  assert.equal(out.mode.files.dist, 'OLD-DIST-BYTES');
+  assert.equal(out.mode.files.launcher, 'OLD-LAUNCHER-BYTES');
+  assert.deepEqual(out.mode.startObserved, ['scheduled-task|vbs', 'startup-folder|powershell']);
 });
 
 test('install -DryRun 不创建数据目录/不注册任务/不调用构建，并输出任务名、参数与启动方式', { skip: SKIP }, async (t) => {
@@ -375,6 +394,17 @@ test('计划任务动作参数含 RestartCount=3/RestartInterval=1min、登录�
   assert.equal(typeof plan.startupFallback.enabled, 'boolean');
   assert.ok(plan.portOwnership);
   assert.ok(plan.distSwap);
+  assert.equal(watchdog.trigger, 'LogonTrigger -AtLogOn');
+
+  // 看门狗重复失败时只降级 Repetition，不替换登录触发器、不触发启动文件夹回退
+  const installText = read(path.join(SCRIPTS, 'install-windows.ps1'));
+  assert.doesNotMatch(installText, /\[TimeSpan\]::MaxValue/);
+  assert.doesNotMatch(installText, /\$watchdogTrigger = New-ScheduledTaskTrigger -Once/);
+  assert.match(installText, /\$watchdogTrigger = New-ScheduledTaskTrigger -AtLogOn -User \$currentUser/);
+  assert.match(installText, /-RepetitionInterval \(New-TimeSpan -Minutes 2\)/);
+  assert.match(installText, /-RepetitionDuration \(New-TimeSpan -Days 3650\)/);
+  assert.match(installText, /警告：看门狗任务注册失败/);
+  assert.match(installText, /主任务已注册；将由启动流程重试/);
 });
 
 test('端口 health 判定：本服务 ok、连接拒绝 down、其他 app/坏 JSON foreign、refreshing + refreshStartedAt>90s 为 hang', { skip: SKIP }, async (t) => {
@@ -624,4 +654,69 @@ test('脚本无管理员自提升；stop 只按 pid+路径+命令行匹配，不
   const install = texts['install-windows.ps1'];
   assert.doesNotMatch(install, /npm(\.cmd)?\s+run\s+build(?!:next)/);
   assert.match(install, /build:next/);
+  // 安装状态唯一构造入口 + dataDir 标记（-PurgeData 前置条件）
+  assert.match(install, /function\s+New-HosoInstallState/);
+  assert.match(install, /dataDir = \$DataDir/);
+  assert.match(install, /\$newState = New-HosoInstallState \$mode \$runtimePath/);
+  assert.match(install, /installState = \$plannedState/);
+  // -StartService 从当前落盘状态/launcher 推导，回滚时不会复用新版本 mode/launcherMode
+  assert.match(install, /Get-HosoCurrentMode/);
+  assert.match(install, /Get-HosoLauncherAction \$DataDir/);
+  assert.match(common, /function\s+Get-HosoInstallState/);
+  assert.match(common, /function\s+Get-HosoLauncherAction/);
+  // 首次 cli-refresh 使用同一 HOSO_DATA_DIR 且 finally 恢复环境
+  assert.match(install, /\$env:HOSO_DATA_DIR = \$DataDir/);
+  assert.match(install, /\$previousDataDirEnv = \$env:HOSO_DATA_DIR/);
+  assert.match(install, /\$env:HOSO_DATA_DIR = \$previousDataDirEnv/);
+});
+
+test('安装状态的真实形状含 dataDir，可通过 Remove-VerifiedDataDir 校验（真实 -PurgeData 前置条件）', { skip: SKIP }, async (t) => {
+  const temp = makeTempDir(t);
+  const projectRoot = path.join(temp, '项目 根');
+  const planDataDir = path.join(temp, '计划 数据 目录');
+  fs.mkdirSync(projectRoot, { recursive: true });
+  const dry = await runScript('install-windows.ps1', ['-DryRun', '-ProjectRoot', projectRoot, '-DataDir', planDataDir]);
+  assert.equal(dry.code, 0, `stdout=${dry.stdout}\nstderr=${dry.stderr}`);
+  const plan = planOut(dry);
+  for (const key of ['version', 'dist', 'runtime', 'nodeExe', 'launcher', 'mode', 'taskNames', 'port', 'projectRoot', 'dataDir', 'installedAt']) {
+    assert.ok(Object.hasOwn(plan.installState, key), `安装状态缺少 ${key}`);
+  }
+  assert.equal(plan.installState.dataDir, plan.dataDir, '状态的 dataDir 必须与实际数据目录一致');
+
+  // 用安装器产出的状态形状（仅把 dataDir 换成待删临时目录）走 -PurgeData 的同一道校验
+  const target = path.join(temp, '真实 数据 目录');
+  fs.mkdirSync(target, { recursive: true });
+  write(path.join(target, 'install-state.json'), JSON.stringify({ ...plan.installState, dataDir: target }));
+  write(path.join(target, 'data', 'schedule.json'), 'KEEP');
+  const result = await runPs(
+    t,
+    `${DOT_SOURCE}
+try { Remove-VerifiedDataDir ${q(target)} ${q(target)} ${q(target)}; 'deleted' } catch { 'error:' + $_.Exception.Message }`,
+  );
+  assert.equal(result.code, 0, `stdout=${result.stdout}\nstderr=${result.stderr}`);
+  assert.equal(result.stdout.trim().split(/\r?\n/).pop(), 'deleted', '真实状态形状必须允许校验删除');
+  assert.equal(fs.existsSync(target), false);
+});
+
+test('service-status 计划任务缺失时给中文修复提示并非 0', { skip: SKIP }, async (t) => {
+  const existing = await powershell([
+    '-Command',
+    "[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); @(Get-ScheduledTask -TaskName 'HosoTimetable*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty TaskName) | ConvertTo-Json -Compress",
+  ]);
+  if (/HosoTimetable/.test(existing.stdout)) {
+    t.skip('本机已注册真实任务，跳过只读状态检查');
+    return;
+  }
+  const dir = path.join(makeTempDir(t), '数据 目录');
+  fs.mkdirSync(dir, { recursive: true });
+  write(path.join(dir, 'install-state.json'), JSON.stringify({
+    version: '1.1.0', mode: 'scheduled-task', port: 8787, dataDir: dir,
+    taskNames: ['HosoTimetable', 'HosoTimetable-Watchdog'],
+  }));
+  const status = await runScript('service-status.ps1', ['-DataDir', dir]);
+  assert.notEqual(status.code, 0, `stdout=${status.stdout}\nstderr=${status.stderr}`);
+  assert.match(status.stdout, /任务 HosoTimetable：不存在/);
+  assert.match(status.stdout, /任务 HosoTimetable-Watchdog：不存在/);
+  assert.match(status.stdout, /请重新运行 npm run service:install 恢复任务/);
+  assert.doesNotMatch(status.stdout, /doctor：/, '任务缺失时不得继续跑联网 doctor');
 });

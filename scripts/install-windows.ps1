@@ -79,6 +79,35 @@ function Get-HosoPortOwnership {
   return $info
 }
 
+# 安装状态的唯一构造入口：DryRun 的 PLAN 与真实安装共用同一形状，
+# 必须包含 dataDir，否则 -PurgeData 的 Remove-VerifiedDataDir 标记校验永远失败。
+function New-HosoInstallState {
+  param([string]$Mode, [string]$ResolvedRuntimePath)
+  return @{
+    version = $appVersion
+    dist = 'dist'
+    runtime = 'runtime'
+    nodeExe = $ResolvedRuntimePath
+    launcher = 'launcher'
+    mode = $Mode
+    taskNames = if ($Mode -eq 'scheduled-task') { @($MAIN_TASK, $WATCHDOG_TASK) } else { @() }
+    port = $port
+    projectRoot = $ProjectRoot
+    dataDir = $DataDir
+    installedAt = (Get-Date).ToUniversalTime().ToString('o')
+  }
+}
+
+# 读取当前落盘的安装状态（回滚后即为旧状态），供 StopService/StartService 决策
+function Get-HosoCurrentMode {
+  $current = Get-HosoInstallState $DataDir
+  if ($null -ne $current) {
+    $m = [string](Get-HosoProp $current 'mode')
+    if ($m -ne '') { return $m }
+  }
+  return 'startup-folder'
+}
+
 function Get-HosoTaskArgs {
   param([string]$LauncherMode, [string]$RuntimePath, [string]$AppVersion, [string]$NodeVersion)
   $launcherDir = Join-Path $DataDir 'launcher'
@@ -219,17 +248,25 @@ function Register-HosoTasks {
   Register-ScheduledTask -TaskName $MAIN_TASK -Action $action -Trigger $logon -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
 
   $watchdogAction = New-ScheduledTaskAction -Execute $wscript -Argument ('//B //Nologo "' + (Join-Path $DataDir 'launcher/health-repair.vbs') + '"') -WorkingDirectory $ProjectRoot
+  # 登录触发始终保留；重复间隔只作为触发器上的 Repetition 附加，失败时仅降级重复、不换掉触发器
   $watchdogTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
   try {
-    $repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration ([TimeSpan]::MaxValue)).Repetition
-    $watchdogTrigger.Repetition = $repetition
+    $repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)).Repetition
+    if ($null -ne $repetition) { $watchdogTrigger.Repetition = $repetition }
   } catch {
-    $watchdogTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)
+    Write-Output '警告：无法附加 2 分钟重复，看门狗仍保留登录触发。'
   }
   $watchdogSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 1)
-  Register-ScheduledTask -TaskName $WATCHDOG_TASK -Action $watchdogAction -Trigger $watchdogTrigger -Principal $principal -Settings $watchdogSettings -Force -ErrorAction Stop | Out-Null
-  return 'scheduled-task'
+  $watchdogRegistered = $false
+  try {
+    Register-ScheduledTask -TaskName $WATCHDOG_TASK -Action $watchdogAction -Trigger $watchdogTrigger -Principal $principal -Settings $watchdogSettings -Force -ErrorAction Stop | Out-Null
+    $watchdogRegistered = $true
+  } catch {
+    # 主任务注册成功时，看门狗注册失败不得触发启动文件夹回退（那会彻底禁用自动巡检）
+    Write-Output "警告：看门狗任务注册失败（$($_.Exception.Message)），主任务已注册；将由启动流程重试。"
+  }
+  return @{ mode = 'scheduled-task'; watchdog = $watchdogRegistered }
 }
 
 function New-HosoStartupShortcut {
@@ -285,6 +322,7 @@ if ($ownership.status -eq 'foreign' -and -not $DryRun) {
 $launcherMode = if ((Test-Path -LiteralPath $wscript -PathType Leaf)) { 'vbs' } else { 'powershell' }
 $taskArgs = Get-HosoTaskArgs $launcherMode $runtimePath $appVersion $node.Version
 $buildCommands = @('npm.cmd run typecheck', 'npm.cmd test', 'npm.cmd run build:next')
+$plannedState = New-HosoInstallState 'scheduled-task' $runtimePath
 $plan = [ordered]@{
   dryRun = [bool]$DryRun
   projectRoot = $ProjectRoot
@@ -302,6 +340,7 @@ $plan = [ordered]@{
   portOwnership = $ownership
   dataDirConfig = (Join-Path $DataDir 'config.json')
   statePath = (Join-Path $DataDir 'install-state.json')
+  installState = $plannedState
 }
 
 Write-Output ('PLAN: ' + ($plan | ConvertTo-Json -Compress -Depth 8))
@@ -348,7 +387,8 @@ try {
   $startExe = [string]$taskArgs.main.action
   $startArgs = [string]$taskArgs.main.arguments
   try {
-    $mode = Register-HosoTasks $launcherMode $startExe $startArgs
+    $registration = Register-HosoTasks $launcherMode $startExe $startArgs
+    $mode = $registration.mode
   } catch {
     Write-Output "主任务注册失败（$($_.Exception.Message)），尝试启动文件夹回退。"
     try {
@@ -364,32 +404,32 @@ try {
     try { Unregister-ScheduledTask -TaskName $WATCHDOG_TASK -Confirm:$false -ErrorAction SilentlyContinue } catch { }
   }
 
-  $newState = @{
-    version = $appVersion
-    dist = 'dist'
-    runtime = 'runtime'
-    nodeExe = $runtimePath
-    launcher = 'launcher'
-    mode = $mode
-    taskNames = if ($mode -eq 'scheduled-task') { @($MAIN_TASK, $WATCHDOG_TASK) } else { @() }
-    port = $port
-    projectRoot = $ProjectRoot
-    installedAt = (Get-Date).ToUniversalTime().ToString('o')
-  }
+  $newState = New-HosoInstallState $mode $runtimePath
   $useTask = ($mode -eq 'scheduled-task')
   $stopService = {
-    if ($useTask) {
+    # 只要看门狗任务存在就先停用（含"旧安装是启动文件夹、本次预注册了任务"的升级场景）
+    $wd = Get-ScheduledTask -TaskName $WATCHDOG_TASK -ErrorAction SilentlyContinue
+    if ($null -ne $wd) {
       try { Stop-ScheduledTask -TaskName $WATCHDOG_TASK -ErrorAction SilentlyContinue } catch { }
       try { Disable-ScheduledTask -TaskName $WATCHDOG_TASK -ErrorAction SilentlyContinue | Out-Null } catch { }
     }
     if (-not (Stop-OwnedService $ProjectRoot $DataDir)) { throw "无法停止旧服务或端口 $port 未释放。" }
     return $true
   }
+  # 每次启动都从「当前落盘的状态 + 当前 launcher/ 里的实际文件」推导动作：
+  # 回滚后读到的是旧状态/旧启动器，任务注册或启动项随之一起恢复。
   $startService = {
-    if ($useTask) {
-      Register-HosoTasks $launcherMode $startExe $startArgs | Out-Null
+    $currentMode = Get-HosoCurrentMode
+    $launcherAction = Get-HosoLauncherAction $DataDir
+    if ($currentMode -eq 'scheduled-task' -and $null -ne $launcherAction) {
+      $reg = Register-HosoTasks $launcherAction.LauncherMode $launcherAction.Exe $launcherAction.Args
+      if (-not $reg.watchdog) { Write-Output '警告：看门狗任务未注册，将在下次启动或巡检时重试。' }
       Start-OwnedService $ProjectRoot $DataDir $true | Out-Null
     } else {
+      # 旧安装是启动文件夹模式：注销本次新建的任务并恢复快捷方式
+      try { Unregister-ScheduledTask -TaskName $WATCHDOG_TASK -Confirm:$false -ErrorAction SilentlyContinue } catch { }
+      try { Unregister-ScheduledTask -TaskName $MAIN_TASK -Confirm:$false -ErrorAction SilentlyContinue } catch { }
+      if ($null -ne $launcherAction) { New-HosoStartupShortcut $launcherAction.Exe $launcherAction.Args | Out-Null }
       Start-OwnedService $ProjectRoot $DataDir $false | Out-Null
     }
     return $true
@@ -407,12 +447,18 @@ try {
       try { Enable-ScheduledTask -TaskName $WATCHDOG_TASK -ErrorAction SilentlyContinue | Out-Null } catch { }
     }
     Push-Location $ProjectRoot
+    $previousDataDirEnv = $env:HOSO_DATA_DIR
     try {
+      $env:HOSO_DATA_DIR = $DataDir
       & $node.Exe 'server/cli-refresh.js' 2>$null | Out-Null
       if ($LASTEXITCODE -ne 0) { Write-Output '警告：首份数据尚未就绪，服务启动后会继续尝试' }
     } catch {
       Write-Output '警告：首份数据尚未就绪，服务启动后会继续尝试'
-    } finally { Pop-Location }
+    } finally {
+      if ($null -eq $previousDataDirEnv) { Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue }
+      else { $env:HOSO_DATA_DIR = $previousDataDirEnv }
+      Pop-Location
+    }
     Write-Output "安装/升级完成（$($swap.Status)）：http://127.0.0.1:$port/"
     Write-Output "任务名：$MAIN_TASK / $WATCHDOG_TASK；启动方式：$launcherMode（$mode）"
     Write-Output "数据目录：$DataDir；日志目录：$(Join-Path $DataDir 'logs')"

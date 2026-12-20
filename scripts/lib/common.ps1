@@ -306,6 +306,32 @@ function Write-HosoStateFile {
   Write-HosoUtf8File $Path ($State | ConvertTo-Json -Depth 8)
 }
 
+# 读取 <DataDir>/install-state.json（不存在或损坏返回 $null）
+function Get-HosoInstallState {
+  param([string]$DataDir)
+  $path = Join-Path $DataDir 'install-state.json'
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+  try { return ((Get-Content -LiteralPath $path -Raw -Encoding UTF8) | ConvertFrom-Json) } catch { return $null }
+}
+
+# 依据当前（可能是回滚后的旧）launcher/ 里的实际文件推导启动动作。
+# 升级/回滚共用，避免把新版本的 vbs/powershell 模式套到旧启动器上。
+function Get-HosoLauncherAction {
+  param([string]$DataDir)
+  $dir = Join-Path $DataDir 'launcher'
+  $vbs = Join-Path $dir 'start-hidden.vbs'
+  $ps1 = Join-Path $dir 'start-hidden.ps1'
+  $wscript = Join-Path $env:WINDIR 'System32/wscript.exe'
+  $powershellExe = Join-Path $env:WINDIR 'System32/WindowsPowerShell/v1.0/powershell.exe'
+  if (Test-Path -LiteralPath $vbs -PathType Leaf) {
+    return @{ LauncherMode = 'vbs'; Exe = $wscript; Args = '//B //Nologo "' + $vbs + '"'; Launcher = $vbs }
+  }
+  if (Test-Path -LiteralPath $ps1 -PathType Leaf) {
+    return @{ LauncherMode = 'powershell'; Exe = $powershellExe; Args = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ps1 + '"'; Launcher = $ps1 }
+  }
+  return $null
+}
+
 function Restore-HosoUpgradeBackup {
   param([string]$ProjectRoot, [string]$DataDir, [bool]$HadOld)
   $launcherDir = Join-Path $DataDir 'launcher'
