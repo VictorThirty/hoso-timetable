@@ -427,6 +427,69 @@ test('空/半写锁在 2s 宽限期内不得抢占（open→write 窗口防误�
   assert.equal(fs.existsSync(storage.paths.lock), false);
 });
 
+test('陈旧锁抢占 unlink 持续 EPERM 时循环有界、按 waitLimit 抛 lock_busy', async (t) => {
+  const dataDir = makeTempDataDir(t, 'hoso-lock-eperm-');
+  await fs.promises.mkdir(path.join(dataDir, 'data'), { recursive: true });
+  // 真实文件：合法但已超过 120s 的陈旧锁，readLockState/isLockStale 走真实路径
+  const lockPath = path.join(dataDir, 'data', 'refresh.lock');
+  fs.writeFileSync(
+    lockPath,
+    JSON.stringify({ pid: process.pid, createdAt: new Date(T0 - 200_000).toISOString(), runId: 'run-held' }),
+    'utf8',
+  );
+
+  let unlinkCalls = 0;
+  let openCalls = 0;
+  let sleepCalls = 0;
+  const fsImpl = {
+    ...fs.promises,
+    open: async (...args) => {
+      openCalls += 1;
+      return fs.promises.open(...args);
+    },
+    unlink: async () => {
+      unlinkCalls += 1;
+      const error = new Error('EPERM: 锁文件被另一个进程占用');
+      error.code = 'EPERM';
+      throw error;
+    },
+  };
+  const logger = makeLogger();
+  const storage = createStorage({
+    dataDir,
+    now: () => T0,
+    fsImpl,
+    logger,
+    sleepImpl: (ms) => {
+      sleepCalls += 1;
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    },
+  });
+
+  const waitMs = 400;
+  const startedAt = Date.now();
+  await assert.rejects(storage.acquireLock({ runId: 'run-eperm', nowMs: T0, waitMs }), (err) => {
+    assert.ok(err instanceof RefreshError);
+    assert.equal(err.code, 'lock_busy');
+    return true;
+  });
+  const elapsedMs = Date.now() - startedAt;
+
+  // 错误必须在 waitLimit 附近抛出，而不是无限循环或依赖 watchdog 重启
+  assert.ok(elapsedMs >= waitMs - 40, `应等待到 waitMs 才抛 lock_busy，实际 ${elapsedMs}ms`);
+  assert.ok(elapsedMs < waitMs + 1000, `不得超过等待预算太多，实际 ${elapsedMs}ms`);
+  // 每轮最多一次 open/unlink/sleep：循环次数受 LOCK_POLL_MS(100ms) 与 waitLimit 约束
+  const maxLoops = Math.ceil(waitMs / 100) + 2;
+  assert.ok(unlinkCalls > 0, '必须真的尝试抢占过陈旧锁');
+  assert.ok(unlinkCalls <= maxLoops, `抢占循环必须有界（≤${maxLoops}），实际 ${unlinkCalls}`);
+  assert.ok(openCalls <= maxLoops, `wx 尝试必须有界（≤${maxLoops}），实际 ${openCalls}`);
+  assert.ok(sleepCalls <= maxLoops, `每轮必须有 sleep 且有界（≤${maxLoops}），实际 ${sleepCalls}`);
+  assert.equal(sleepCalls, unlinkCalls, '每次抢占失败后都必须 sleep 而不是紧循环');
+  assert.equal(logger.entries.filter((entry) => entry.event === 'lock_preempt_failed').length, unlinkCalls);
+  // 被占用且无法删除的锁文件必须原样保留
+  assert.equal(fs.readFileSync(lockPath, 'utf8'), JSON.stringify({ pid: process.pid, createdAt: new Date(T0 - 200_000).toISOString(), runId: 'run-held' }));
+});
+
 test('cleanStaleTemps 只清理 data/cache 中超过 10 分钟的 *.tmp-*，新 tmp 与非 tmp 保留', async (t) => {
   const dataDir = makeTempDataDir(t, 'hoso-temps-');
   const storage = createStorage({ dataDir, now: () => T0 });

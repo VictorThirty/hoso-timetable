@@ -562,7 +562,7 @@ test('[T09-GENRE] 固定全周候选、更多/收起、选中项置顶、0 计�
   await expect(title).toHaveText('搜索结果');
   await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 全周');
   await expect(page.locator('.hoso-sched-count')).toHaveText('0 条');
-  await expect(status).toHaveText('搜索「药屋」，全周共 0 条结果');
+  await expect(status).toHaveText('搜索「药屋」，已筛选「机甲」，0 条结果');
   await expect(page.locator('.sched-list')).toHaveCount(0);
   await expect(page.locator('.sched-cols')).toHaveCount(0);
   const mechaZero = group.getByRole('button', { name: '机甲，0 条', exact: true });

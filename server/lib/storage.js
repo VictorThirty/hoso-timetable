@@ -8,7 +8,8 @@
  * - saveSchedule/saveStatus：经 atomicWriteFile 原子写（临时文件 → fsync → rename），失败抛 cache_io 且保留旧文件。
  * - 跨进程锁：refresh.lock 以 `wx` 互斥创建，内容 {pid, createdAt, runId}；超过 120 秒、pid 不存活可抢占；
  *   空/半写/不可解析的锁（open('wx') 与 writeFile 之间存在空文件窗口）只有 mtime 超过 2 秒宽限期才可抢占；
- *   等待者每 100ms 轮询，超时（默认 2s）抛 RefreshError('lock_busy')；
+ *   等待者每 100ms 轮询，超时（默认 2s）抛 RefreshError('lock_busy')；所有重试分支（含陈旧锁抢占失败）
+ *   都必须经过统一的等待预算与 sleep 门禁，不得出现无间隔的异步紧循环；
  *   释放前重读锁，仅当 runId 相同才删除；抢占前重读确认锁未被替换。
  * - cleanStaleTemps：清理 data/ 与 cache/ 下名称含 `.tmp-` 且 mtime 超过 maxAgeMs（默认 10 分钟）的残留临时文件。
  *
@@ -443,17 +444,40 @@ export function createStorage({
       };
     };
 
+    /**
+     * 所有重试路径统一门禁：进入下一轮前先检查等待预算（真实墙钟，避免固定 now 注入干扰），
+     * 再按 LOCK_POLL_MS 间隔 sleep。任何 continue 都必须先经过这里，避免 EPERM/EBUSY
+     * 等抢占失败时形成无间隔的异步紧循环；waitLimit 用尽一律抛 RefreshError('lock_busy')。
+     */
+    const waitForRetry = async () => {
+      const elapsed = Date.now() - waitStartedAt;
+      if (elapsed >= waitLimit) throw new RefreshError('lock_busy');
+      await sleep(Math.min(LOCK_POLL_MS, Math.max(0, waitLimit - elapsed)));
+    };
+
+    let attempts = 0;
     for (;;) {
+      // 循环顶部再兜一次预算检查：即使将来新增 continue 分支也计入门禁。
+      const elapsed = Date.now() - waitStartedAt;
+      if (attempts > 0 && elapsed >= waitLimit) throw new RefreshError('lock_busy');
+      attempts += 1;
+
       const record = makeRecord(pid, runId, currentNow());
       if (await tryCreateLock(record)) return makeHandle();
 
       const observed = readLockState();
-      if (observed.state === 'missing') continue; // 锁刚被释放，立即重试
+      if (observed.state === 'missing') {
+        await waitForRetry();
+        continue; // 锁刚被释放，稍后重试
+      }
 
       if (isLockStale(observed, currentNow())) {
         // 抢占前再读一次：确认判定期间锁未被其他进程替换，且复查结果仍为陈旧
         const recheck = readLockState();
-        if (recheck.state === 'missing') continue;
+        if (recheck.state === 'missing') {
+          await waitForRetry();
+          continue;
+        }
         const sameLock =
           observed.state === 'ok' && recheck.state === 'ok'
             ? recheck.lock.runId === observed.lock.runId &&
@@ -463,7 +487,10 @@ export function createStorage({
               recheck.state === 'invalid' &&
               recheck.mtimeMs === observed.mtimeMs &&
               recheck.raw === observed.raw;
-        if (!sameLock || !isLockStale(recheck, currentNow())) continue;
+        if (!sameLock || !isLockStale(recheck, currentNow())) {
+          await waitForRetry();
+          continue;
+        }
         try {
           await fsApi.unlink(lockPath);
         } catch (error) {
@@ -474,14 +501,12 @@ export function createStorage({
             });
           }
         }
+        // 无论 unlink 成败都要计入等待预算并间隔轮询（失败时通常由 EPERM/EBUSY 锁文件占用引起）。
+        await waitForRetry();
         continue;
       }
 
-      const elapsed = Date.now() - waitStartedAt;
-      if (elapsed >= waitLimit) {
-        throw new RefreshError('lock_busy');
-      }
-      await sleep(Math.min(LOCK_POLL_MS, waitLimit - elapsed));
+      await waitForRetry();
     }
   }
 

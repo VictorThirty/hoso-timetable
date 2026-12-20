@@ -115,6 +115,15 @@ test('README/runbook/THIRD-PARTY-NOTICES 覆盖必需章节与精确命令', () 
   ]) {
     assert.ok(readme.includes(term), `README 缺少：${term}`);
   }
+  // 日志轮转口径必须与 server/logger.js、health-repair.ps1、install-windows.ps1 的实际行为一致：
+  // server.log / watchdog.log 各 5MB 轮转 1 份；install.log 只增写、不轮转。
+  const logRow = readme.split(/\r?\n/).find((line) => line.includes('| `logs/`'));
+  assert.ok(logRow, 'README 缺少 logs/ 目录说明');
+  assert.match(logRow, /5MB 轮转 1 份/);
+  assert.match(logRow, /`install\.log`：只增写，不轮转/);
+  assert.doesNotMatch(logRow, /`install\.log`[^\n]*5MB 轮转 1 份/);
+  assert.match(runbook, /`logs\/install\.log`：只增写/);
+  assert.match(runbook, /轮转：`server\.log` 与 `watchdog\.log` 各 5MB 轮转 1 份/);
   assert.match(readme, /配置优先级|优先级/, 'README 缺少配置优先级说明');
   assert.match(readme, /许可|署名/, 'README 缺少许可/署名章节');
   assert.match(readme, /目录结构/, 'README 缺少目录结构');

@@ -8,6 +8,7 @@ import {
   gotoReady,
   json,
   makeBody,
+  mockRefresh,
   readLiveSequence,
   watchLiveRegion,
 } from './helpers';
@@ -191,16 +192,27 @@ test('[P8] 跨周旧 200 等待/新周/超时/失败', async ({ page, context })
   await expect(notice2).toHaveText('缓存还属于上一周，正在载入本周数据…');
   await setVisibility(page2, 'hidden');
   const hiddenCount = branchB.getCount();
-  await page2.clock.runFor(6_000);
+  await page2.clock.runFor(2_000);
   expect(branchB.getCount()).toBe(hiddenCount);
   await setVisibility(page2, 'visible');
   await expect.poll(() => branchB.getCount()).toBe(hiddenCount + 1);
-  await page2.clock.runFor(16_000);
+  // 以 2s 步长精确推进到 15s 超时边界（不再一次性跨 16s），并在边界前后各采样一次 GET 计数：
+  // 边界后新增必须为 0，才能区分“15s 立即停轮询”与“17s 才停”。
+  let countBeforeBoundary = branchB.getCount();
+  let boundarySteps = 0;
+  while (boundarySteps < 8) {
+    await page2.clock.runFor(2_000);
+    boundarySteps += 1;
+    if ((await notice2.innerText()).includes('等待新数据超时')) break;
+    countBeforeBoundary = branchB.getCount();
+  }
   await expect(notice2).toHaveText('缓存还属于上一周，等待新数据超时，可点击更新数据。');
+  expect(boundarySteps).toBeLessThanOrEqual(8);
+  expect(branchB.getCount()).toBe(countBeforeBoundary); // 超时边界那一步不得再发出 GET
   await expect(page2.locator('#schedule-title')).toHaveText('周日更新');
   await expect(rows(page2)).toHaveCount(9);
   const countAtTimeout = branchB.getCount();
-  await page2.clock.runFor(5_000);
+  await page2.clock.runFor(2_000);
   expect(branchB.getCount()).toBe(countAtTimeout);
   await page2.close();
 
@@ -216,7 +228,9 @@ test('[P8] 跨周旧 200 等待/新周/超时/失败', async ({ page, context })
       return json(route, 503, errorBody('internal_error', '更新服务暂时不可用，请稍后再试。'));
     },
   });
-  await page3.clock.runFor(17_000);
+  // 精确推进到 15s 边界并立即采样 GET 计数，再用 2s 步长验证增量为 0（不再一把跨 17s）。
+  await page3.clock.runFor(15_000);
+  const countAtBoundaryC = branchC.getCount();
   const notice3 = page3.locator('.hoso-sched-col .ef-notice');
   await expect(notice3).toContainText('缓存还属于上一周，且自动更新失败：数据源暂时不可用，请稍后再试。');
   await expect(notice3).toContainText('你看到的是 2026.12.19 19:00 的数据。');
@@ -224,9 +238,9 @@ test('[P8] 跨周旧 200 等待/新周/超时/失败', async ({ page, context })
   await expect(page3.locator('.hoso-sched-col .ef-notice')).toHaveCount(1);
   await expect(page3.locator('#schedule-title')).toHaveText('周日更新');
   await expect(rows(page3)).toHaveCount(9);
-  const countC = branchC.getCount();
-  await page3.clock.runFor(5_000);
-  expect(branchC.getCount()).toBe(countC);
+  expect(branchC.getCount()).toBe(countAtBoundaryC);
+  await page3.clock.runFor(2_000);
+  expect(branchC.getCount()).toBe(countAtBoundaryC); // 503 停轮询后不得再有 GET 增量
   await page3.close();
 
   // ---------- (c2) 网络 aborted 且无 lastError → 优先级 4 ----------
@@ -238,14 +252,92 @@ test('[P8] 跨周旧 200 等待/新周/超时/失败', async ({ page, context })
       await route.abort('failed');
     },
   });
-  await page4.clock.runFor(17_000);
+  // 同样精确推进到 15s 边界并采样，之后 2s 步长内增量必须为 0。
+  await page4.clock.runFor(15_000);
+  const countAtBoundaryD = branchD.getCount();
   const notice4 = page4.locator('.hoso-sched-col .ef-notice');
   await expect(notice4).toHaveText('缓存还属于上一周，等待新数据超时，可点击更新数据。');
   await expect(page4.locator('.hoso-sched-col .ef-notice')).toHaveCount(1);
   await expect(page4.locator('#schedule-title')).toHaveText('周日更新');
   await expect(rows(page4)).toHaveCount(9);
-  const countD = branchD.getCount();
-  await page4.clock.runFor(5_000);
-  expect(branchD.getCount()).toBe(countD);
+  expect(branchD.getCount()).toBe(countAtBoundaryD);
+  await page4.clock.runFor(2_000);
+  expect(branchD.getCount()).toBe(countAtBoundaryD); // 网络错停轮询后不得再有 GET 增量
   await page4.close();
+});
+
+test('[P8-ROLLOVER-EXIT] 超时后再跨一周：当前周 200 无论来自手动更新还是轮询都能退出冻结', async ({ page, context }) => {
+  const startIso = '2026-12-20T23:59:50+08:00';
+  const extraWeekIso = '2026-12-28T00:00:10+08:00';
+  const timedOutText = '缓存还属于上一周，等待新数据超时，可点击更新数据。';
+  const initial = makeBody('ready', startIso);
+  const oldWeek = makeBody('ready', '2026-12-21T00:00:05+08:00', { isStale: true });
+  // 用 new-week 夹具代表「又跨一周后的当前周」：serverNow=12-28，meta 周起始改为 12-28。
+  const currentWeek = makeBody('new-week', extraWeekIso);
+  currentWeek.meta.weekStartDate = '2026-12-28';
+  currentWeek.meta.weekEndDate = '2027-01-03';
+  currentWeek.meta.weekStart = new Date('2026-12-28T00:00:00+08:00').toISOString();
+  currentWeek.meta.weekEnd = new Date('2027-01-04T00:00:00+08:00').toISOString();
+
+  // ---------- 分支 A：timedOut + 额外跨一周 + POST 200 返回当前周 ----------
+  const branchA = await gotoReady(page, 'ready', startIso, {
+    clock: 'paused',
+    schedule: async (route, n) => json(route, 200, n === 1 ? initial : oldWeek),
+  });
+  await page.clock.runFor(15_000);
+  const noticeA = page.locator('.hoso-sched-col .ef-notice');
+  // 跨周发生在 00:00:00（页面时钟 23:59:50 起约 10s 后），15s 超时从跨周起算；
+  // 与 [P8] 一致：15s 时仍在等待，按 2s 步长推进到超时文案出现（约 25s 墙钟）。
+  for (let i = 0; i < 8 && !(await noticeA.innerText()).includes('等待新数据超时'); i += 1) {
+    await page.clock.runFor(2_000);
+  }
+  await expect(noticeA).toHaveText(timedOutText);
+  await expect(page.locator('#schedule-title')).toHaveText('周日更新');
+  await expect(rows(page)).toHaveCount(9);
+  const countAtTimeoutA = branchA.getCount();
+  await page.clock.runFor(2_000);
+  expect(branchA.getCount()).toBe(countAtTimeoutA); // 超时后确实停止轮询
+
+  // 只改系统时间（不触发定时器）模拟自然又跨一周；手动更新返回当前周，必须提交并清除 rollover。
+  await page.clock.setSystemTime(new Date(extraWeekIso));
+  await mockRefresh(page, async (route) => json(route, 200, currentWeek));
+  await page.locator('header').getByRole('button', { name: '更新数据' }).click();
+  await expect(page.locator('#schedule-title')).toHaveText('周一更新', { timeout: 8000 });
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.hoso-hero-facts')).toContainText('12.28—01.03');
+  await expect(noticeA).toHaveCount(0);
+  await expect(page.locator('dialog.refresh-dialog .refresh-success-summary')).toHaveText(
+    '当季开播 122 部 / 本周 4 条更新',
+  );
+
+  // ---------- 分支 B：timedOut + 额外跨一周 + 重新进入等待后 GET 200 返回当前周 ----------
+  const pageB = await context.newPage();
+  let currentWeekReady = false;
+  const branchB = await gotoReady(pageB, 'ready', startIso, {
+    clock: 'paused',
+    schedule: async (route, n) => {
+      if (n === 1) return json(route, 200, initial);
+      return json(route, 200, currentWeekReady ? currentWeek : oldWeek);
+    },
+  });
+  await pageB.clock.runFor(15_000);
+  const noticeB = pageB.locator('.hoso-sched-col .ef-notice');
+  // 同分支 A：15s 时尚未到超时边界，按 2s 步长推进到超时文案出现。
+  for (let i = 0; i < 8 && !(await noticeB.innerText()).includes('等待新数据超时'); i += 1) {
+    await pageB.clock.runFor(2_000);
+  }
+  await expect(noticeB).toHaveText(timedOutText);
+  currentWeekReady = true;
+  await pageB.clock.setSystemTime(new Date(extraWeekIso));
+  const countBeforeRearm = branchB.getCount();
+  await pageB.clock.runFor(2_000);
+  // 期望周刷新到当前周并恢复 2s 轮询，而不是永久停在 timedOut
+  await expect(noticeB).toHaveText('缓存还属于上一周，正在载入本周数据…');
+  await pageB.clock.runFor(2_000);
+  expect(branchB.getCount()).toBeGreaterThan(countBeforeRearm);
+  await expect(pageB.locator('#schedule-title')).toHaveText('周一更新');
+  await expect(rows(pageB)).toHaveCount(2);
+  await expect(pageB.locator('.hoso-hero-facts')).toContainText('12.28—01.03');
+  await expect(noticeB).toHaveCount(0);
+  await pageB.close();
 });

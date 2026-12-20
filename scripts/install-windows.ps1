@@ -148,8 +148,17 @@ function Get-HosoTaskArgs {
       arguments = '//B //Nologo "' + $watchdogPath + '"'
       workingDirectory = $ProjectRoot
       trigger = 'LogonTrigger -AtLogOn'
+      # 与 Register-HosoTasks 的双触发注册一一对应：登录触发 + +1min 起的 Once 时间触发（PT2M/P3650D）。
+      # P3650D（3650 天）是「unlimited」的文档近似值，真实注册必须用有限时长。
+      triggers = @(
+        [ordered]@{ class = 'MSFT_TaskLogonTrigger'; trigger = 'LogonTrigger -AtLogOn'; repetition = $null }
+        [ordered]@{ class = 'MSFT_TaskTimeTrigger'; trigger = 'OnceTrigger +1min'; startBoundary = '+1min'; repetitionInterval = 'PT2M'; repetitionDuration = 'P3650D' }
+      )
       repetitionInterval = '2min'
-      repetitionDuration = 'unlimited'
+      repetitionIntervalIso = 'PT2M'
+      repetitionDuration = 'P3650D'
+      # 时间触发构造失败时的降级：重复挂回登录触发，仍是 PT2M/P3650D。
+      fallback = [ordered]@{ class = 'MSFT_TaskLogonTrigger'; trigger = 'LogonTrigger -AtLogOn with Repetition'; repetitionInterval = 'PT2M'; repetitionDuration = 'P3650D'; warning = '警告：无法建立立即重复的触发，已降级为登录触发上的重复。' }
       executionTimeLimit = '1min'
       multipleInstances = 'IgnoreNew'
     }

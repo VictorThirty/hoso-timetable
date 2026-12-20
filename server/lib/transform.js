@@ -185,7 +185,8 @@ export function sanitizeAniListCoverUrl(raw) {
   return url.href;
 }
 
-const ENTITY_RE = /&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);/g;
+// x/X 都合法（decodeEntities 支持大小写），十六进制数字实体不得因大小写被漏解码。
+const ENTITY_RE = /&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);/g;
 
 function decodeEntities(text) {
   return text.replace(ENTITY_RE, (match, body) => {

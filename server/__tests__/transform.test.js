@@ -461,6 +461,11 @@ test('简介去标签/解码实体/压缩空白/2000 码点截断；URL 白名�
   assert.equal(cleanDescription('<div>A</div><div>B</div>'), 'A B');
   assert.equal(cleanDescription('A&nbsp;&mdash;&nbsp;B'), 'A — B');
   assert.equal(cleanDescription('&#20013;&#x6587;'), '中文');
+  // 十六进制前缀大小写都要解码（ENTITY_RE 与 decodeEntities 一致）
+  assert.equal(cleanDescription('&#X4E2D;&#X6587;'), '中文');
+  assert.equal(cleanDescription('&#X41;&AMP;'), 'A&');
+  assert.equal(cleanDescription('&#X1F600;'), '😀');
+  assert.equal(cleanDescription('&#X110000;'), '&#X110000;', '越界码点保持原样');
   assert.equal(cleanDescription('&lt;b&gt;hi&lt;/b&gt;'), 'hi');
   assert.equal(cleanDescription('&amp;amp;'), '&amp;');
   assert.equal(cleanDescription('&unknown; &'), '&unknown; &');

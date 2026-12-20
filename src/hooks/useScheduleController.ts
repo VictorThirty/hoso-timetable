@@ -156,7 +156,8 @@ function offsetFromServerNow(serverNow: string, now: number): number {
  * - 跨午夜：同一数据周内北京时间日期变化时按 followToday 调 applyMidnight。
  * - 跨周：nowMs 越过 weekEnd 且当前周 ≠ data.meta.weekStartDate → rollover.waiting，2s 可见轮询；
  *   只有 200 且 body.meta.weekStartDate === expected 才替换数据并重置今天；旧周 200/202 忽略；
- *   503/网络错或 15s 无匹配 → 停止轮询并 timedOut（保留旧标题/日期/列表）。
+ *   503/网络错或 15s 无匹配 → 停止轮询并 timedOut（保留旧标题/日期/列表）；
+ *   等待/超时期间当前周又变化时刷新 expectedWeekStartDate 并重新等待，手动更新若返回当前周也照常提交并清除 rollover。
  * - 手动更新：POST /api/refresh；成功后替换数据、偏移、按同周/跨周 applyNewData、10s 冷却、
  *   doneNonce++、toast 2s；失败保留旧数据并置本地 lastError，429 以 retryAfterSec 重置冷却。
  * - 弹窗：详情持有触发按钮用于关闭后回焦；更新弹窗口令不离开组件 state。
@@ -468,11 +469,18 @@ export function useScheduleController(): ScheduleController {
 
   useEffect(() => {
     if (!overdue) return;
-    if (rollover.waiting || rollover.timedOut) return;
     const expected = getWeekStartDate(nowMs);
     if (!expected) return;
+    const active = rollover.waiting || rollover.timedOut;
+    // 等待/超时期间自然周又前进（或 offsetFromServerNow 漂移）时，期望周已过期：
+    // 更新期望周并重新进入等待，恢复 2s 轮询与 15s 超时，避免永久冻结在旧周上且无自愈通道。
+    if (active && rollover.expectedWeekStartDate !== expected) {
+      commitRollover({ waiting: true, timedOut: false, expectedWeekStartDate: expected });
+      return;
+    }
+    if (active) return;
     commitRollover({ waiting: true, timedOut: false, expectedWeekStartDate: expected });
-  }, [overdue, rollover.waiting, rollover.timedOut, nowMs, commitRollover]);
+  }, [overdue, rollover.waiting, rollover.timedOut, rollover.expectedWeekStartDate, nowMs, commitRollover]);
 
   const acceptNewWeek = useCallback(
     (body: ScheduleResponse) => {
@@ -713,11 +721,13 @@ export function useScheduleController(): ScheduleController {
         const matchesExpectedWeek = body.meta.weekStartDate === expected;
         const matchesCurrentWeek = body.meta.weekStartDate === getWeekStartDate(now + nextOffset);
 
-        if (rolloverActive && !matchesExpectedWeek) {
+        if (rolloverActive && !matchesExpectedWeek && !matchesCurrentWeek) {
           // 跨周等待/超时期间：手动更新返回的仍是旧周（或其他非期望周）→ 不提交 data/offset/ui，
           // 旧标题/日期/列表保持不变；跨周轮询（若仍在等待）继续。本次刷新仍按成功处理
           // （弹窗成功摘要 / 10s 冷却 / toast / doneNonce），但不改变当前显示，直到期望周到达。
         } else {
+          // 期望周已过期但返回的正是当前周（timedOut 后又跨一周 / 偏移漂移）：照常提交，
+          // 并由下方 matchesCurrentWeek 分支清除 rollover，避免丢弃当前周数据而永久冻结。
           const prevUi = uiRef.current;
           // 类型合法性按调用方传入的 items 范围判定：按日模式传当日 baseScope，搜索模式传全周命中集。
           const nextUi = weekChanged
@@ -829,11 +839,10 @@ export function useScheduleController(): ScheduleController {
       const trimmed = raw.trim();
       if (trimmed !== '') {
         if (next.genre !== ALL_GENRES) {
-          // 选中类型时：结果非空要说明“已筛选类型”，不能把过滤后的条数说成全周总数；
-          // 0 条时保持既有“全周共 0 条结果”文案以兼容既有 T09 断言（见交付报告 concern）。
+          // 选中类型时：不能把过滤后的条数说成全周总数；0 条也要说明筛选条件。
           setLiveMessage(
             displayedCount === 0
-              ? `搜索「${next.submittedQuery}」，全周共 ${displayedCount} 条结果`
+              ? `搜索「${next.submittedQuery}」，已筛选「${next.genre}」，0 条结果`
               : `搜索「${next.submittedQuery}」，已筛选「${next.genre}」，${displayedCount} 条更新`,
           );
         } else {

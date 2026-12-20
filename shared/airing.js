@@ -67,8 +67,10 @@ export function sortItems(items) {
 
 function formatClockSpan(totalSec) {
   const safe = Math.max(0, totalSec);
-  const days = Math.floor(safe / 86400);
-  const rem = safe % 86400;
+  // 规格 §2.4：「超过 24 小时」才显示 `N天 HH:mm:ss`；恰好 24h（86400s）仍显示 `24:00:00`，
+  // 从 86401s 起进入天分支，避免 1 秒边界歧义。
+  const days = safe > 86400 ? Math.floor(safe / 86400) : 0;
+  const rem = days > 0 ? safe % 86400 : safe;
   const hh = Math.floor(rem / 3600);
   const mm = Math.floor((rem % 3600) / 60);
   const ss = rem % 60;
@@ -83,7 +85,7 @@ function formatMinuteSecond(totalSec) {
 
 /**
  * 放送状态：
- * - upcoming（now < start - 1h）：label 未播，countdown 为 HH:mm:ss，≥24h 为 `N天 HH:mm:ss`
+ * - upcoming（now < start - 1h）：label 未播，countdown 为 HH:mm:ss，超过 24h（>86400s）为 `N天 HH:mm:ss`
  * - soon（start - 1h <= now < start）：即将开始，countdown 为 HH:mm:ss，alert=true
  * - airing（start <= now < end）：正在播出，countdown 为“剩余 mm:ss”，alert=true
  * - ended（now >= end）：已播出，countdown=null，draft=true

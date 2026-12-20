@@ -96,6 +96,57 @@ test('优先级 CLI > env > <dataDir>/config.json > 默认；config.json 只读 
   assert.equal(defaults.port, 8787);
 });
 
+test('config.json 的敏感/未知键给中文警告且绝不回显键值，凭据仍只来自环境变量', (t) => {
+  const dir = makeTempDir(t);
+  writeConfig(dir, {
+    host: 'localhost',
+    port: 8792,
+    adminToken: 'SUPER-SECRET-NEVER-ECHO',
+    proxyUrl: 'http://user:PASS-NEVER-ECHO@proxy.example:8080',
+    HOSO_ADMIN_TOKEN: 'ANOTHER-SECRET',
+    someFutureSetting: 'VALUE-NEVER-ECHO',
+  });
+  const warnings = [];
+  const cfg = loadConfig({
+    argv: ['--data-dir', dir],
+    env: {},
+    platform: 'linux',
+    warn: (message) => warnings.push(message),
+  });
+
+  assert.equal(warnings.length, 1, '含额外键时只给一条中文警告');
+  assert.match(warnings[0], /[\u4e00-\u9fff]/, '警告必须是中文');
+  assert.match(warnings[0], /忽略|不.*生效|不会从文件读取/);
+  for (const key of ['adminToken', 'proxyUrl', 'HOSO_ADMIN_TOKEN', 'someFutureSetting']) {
+    assert.ok(warnings[0].includes(key), `警告应指出被忽略的键名 ${key}`);
+  }
+  for (const secret of ['SUPER-SECRET-NEVER-ECHO', 'PASS-NEVER-ECHO', 'ANOTHER-SECRET', 'VALUE-NEVER-ECHO']) {
+    assert.ok(!warnings[0].includes(secret), '警告绝不回显键值');
+  }
+  // 忽略正确：token/代理仍为空、authRequired 仍为 false，仅 host/port 生效
+  assert.equal(cfg.host, 'localhost');
+  assert.equal(cfg.port, 8792);
+  assert.equal(cfg.adminToken, '');
+  assert.equal(cfg.proxyUrl, '');
+  assert.equal(cfg.authRequired, false);
+  assert.equal(loadConfig({ argv: ['--data-dir', dir], env: {}, platform: 'linux', warn: () => {} }).adminToken, '');
+
+  // 只有 host/port 时不警告；纯未知键也警告（但用普通未知键措辞）
+  const quiet = makeTempDir(t);
+  writeConfig(quiet, { host: '127.0.0.1', port: 8788 });
+  const quietWarnings = [];
+  loadConfig({ argv: ['--data-dir', quiet], env: {}, platform: 'linux', warn: (m) => quietWarnings.push(m) });
+  assert.deepEqual(quietWarnings, []);
+
+  const plain = makeTempDir(t);
+  writeConfig(plain, { host: '127.0.0.1', futureMode: 'VALUE-NEVER-ECHO' });
+  const plainWarnings = [];
+  loadConfig({ argv: ['--data-dir', plain], env: {}, platform: 'linux', warn: (m) => plainWarnings.push(m) });
+  assert.equal(plainWarnings.length, 1);
+  assert.match(plainWarnings[0], /未知键/);
+  assert.ok(!plainWarnings[0].includes('VALUE-NEVER-ECHO'));
+});
+
 test('默认 127.0.0.1:8787 与平台默认数据目录', (t) => {
   const localAppData = makeTempDir(t, 'hoso-localappdata-');
   const win = loadConfig({ argv: [], env: { LOCALAPPDATA: localAppData }, platform: 'win32' });

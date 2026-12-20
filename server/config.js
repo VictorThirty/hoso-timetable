@@ -3,7 +3,8 @@
  *
  * - CLI：--port、--host、--data-dir、--dev-api（支持 `--port 9000` 与 `--port=9000`）。
  * - env：HOSO_PORT、HOSO_HOST、HOSO_DATA_DIR、HOSO_ADMIN_TOKEN、HOSO_HTTPS_PROXY / HTTPS_PROXY / https_proxy。
- * - config.json 只读取 host/port（非敏感项）；token 与代理凭据绝不从文件读取，也不会写回文件。
+ * - config.json 只读取 host/port（非敏感项）；token 与代理凭据绝不从文件读取，也不会写回文件；
+ *   出现未知/敏感键时给中文警告（只提键名，绝不回显键值）。
  * - 非法端口/配置抛中文 ConfigError（exitCode=1）；非回环主机且无 HOSO_ADMIN_TOKEN 抛 exitCode=2。
  * - 只做配置解析与校验，不访问网络、不创建目录、不检查 dist 是否存在。
  */
@@ -146,7 +147,28 @@ function defaultDataDir(env, platform) {
   return path.join(home, '.local', 'state', 'hoso-timetable');
 }
 
-function readConfigFile(fsImpl, dataDir) {
+/** config.json 中除 host/port 外一律忽略；敏感/未知键给中文警告，绝不回显键值。 */
+const SENSITIVE_CONFIG_KEY_RE = /token|proxy|secret|password|credential|passwd|apikey|api_key/i;
+const CONFIG_KEYS = new Set(['host', 'port']);
+
+function warnIgnoredConfigKeys(parsed, configPath, warn) {
+  if (typeof warn !== 'function') return;
+  const ignored = Object.keys(parsed).filter((key) => !CONFIG_KEYS.has(key));
+  if (ignored.length === 0) return;
+  const sensitive = ignored.filter((key) => SENSITIVE_CONFIG_KEY_RE.test(key));
+  const names = ignored.map((key) => `「${key}」`).join('、');
+  const message =
+    sensitive.length > 0
+      ? `警告：配置文件 ${configPath} 中的敏感/未知键 ${names} 已被忽略；凭据只能用环境变量设置（如 HOSO_ADMIN_TOKEN、HOSO_HTTPS_PROXY），不会从文件读取，请勿在配置文件中写入明文凭据。`
+      : `警告：配置文件 ${configPath} 中的未知键 ${names} 已被忽略；仅 host 与 port 生效。`;
+  try {
+    warn(message);
+  } catch {
+    // 警告失败不得影响配置解析
+  }
+}
+
+function readConfigFile(fsImpl, dataDir, warn) {
   const configPath = path.join(dataDir, 'config.json');
   let raw;
   try {
@@ -174,7 +196,8 @@ function readConfigFile(fsImpl, dataDir) {
   if (parsed.port !== undefined && parsed.port !== null) {
     result.port = parsePort(parsed.port, 'config.json ');
   }
-  // 其它键（adminToken、proxyUrl 等）一律忽略：config.json 只读 host/port
+  // 其它键（adminToken、proxyUrl 等）一律忽略：config.json 只读 host/port，但必须提示用户不会生效
+  warnIgnoredConfigKeys(parsed, configPath, warn);
   return result;
 }
 
@@ -188,6 +211,7 @@ export function loadConfig({
   env = process.env,
   platform = process.platform,
   fsImpl = fs,
+  warn = console.warn,
 } = {}) {
   const safeEnv = env ?? {};
   const cli = parseArgs(argv);
@@ -196,7 +220,7 @@ export function loadConfig({
   const envDataDir = readEnv(safeEnv, 'HOSO_DATA_DIR');
 
   const dataDir = cli.dataDir ?? envDataDir ?? defaultDataDir(safeEnv, platform);
-  const file = readConfigFile(fsImpl, dataDir);
+  const file = readConfigFile(fsImpl, dataDir, warn);
 
   const host =
     cli.host !== undefined

@@ -384,7 +384,18 @@ test('计划任务动作参数含 RestartCount=3/RestartInterval=1min、登录�
   assert.ok(main.workingDirectory.endsWith('项目 根'));
   const watchdog = plan.taskArgs.watchdog;
   assert.equal(watchdog.repetitionInterval, '2min');
-  assert.equal(watchdog.repetitionDuration, 'unlimited');
+  assert.equal(watchdog.repetitionIntervalIso, 'PT2M');
+  assert.equal(watchdog.repetitionDuration, 'P3650D', 'PLAN 必须与真实注册的 P3650D 一致');
+  // DryRun PLAN 的触发形状必须与真实注册同构：登录触发 + +1min 起的时间触发（双触发数组）
+  assert.equal(watchdog.trigger, 'LogonTrigger -AtLogOn', '登录触发必须保留');
+  assert.deepEqual(watchdog.triggers.map((t) => t.class), ['MSFT_TaskLogonTrigger', 'MSFT_TaskTimeTrigger']);
+  assert.equal(watchdog.triggers[0].repetition, null);
+  assert.equal(watchdog.triggers[1].trigger, 'OnceTrigger +1min');
+  assert.equal(watchdog.triggers[1].repetitionInterval, 'PT2M');
+  assert.equal(watchdog.triggers[1].repetitionDuration, 'P3650D');
+  assert.equal(watchdog.fallback.class, 'MSFT_TaskLogonTrigger');
+  assert.equal(watchdog.fallback.repetitionDuration, 'P3650D', '降级路径也必须保留 P3650D');
+  assert.match(watchdog.fallback.warning, /降级为登录触发上的重复/);
   assert.equal(watchdog.executionTimeLimit, '1min');
   assert.equal(watchdog.multipleInstances, 'IgnoreNew');
   assert.match(watchdog.arguments, /health-repair\.vbs/);
@@ -399,6 +410,10 @@ test('计划任务动作参数含 RestartCount=3/RestartInterval=1min、登录�
   // 看门狗重复失败时只降级 Repetition，不替换登录触发器、不触发启动文件夹回退
   const installText = read(path.join(SCRIPTS, 'install-windows.ps1'));
   assert.doesNotMatch(installText, /\[TimeSpan\]::MaxValue/);
+  // DryRun PLAN 必须与实际注册同构：双触发数组 + P3650D，不得再出现 unlimited 的 PLAN 值
+  assert.match(installText, /triggers = @\(/);
+  assert.match(installText, /repetitionDuration = 'P3650D'/);
+  assert.doesNotMatch(installText, /repetitionDuration = 'unlimited'/);
   assert.doesNotMatch(installText, /\$watchdogTrigger = New-ScheduledTaskTrigger -Once/);
   assert.match(installText, /\$watchdogTrigger = New-ScheduledTaskTrigger -AtLogOn -User \$currentUser/);
   assert.match(installText, /-RepetitionInterval \(New-TimeSpan -Minutes 2\)/);
@@ -429,7 +444,11 @@ test('看门狗双触发与降级路径：-DryRun + 静态/只读触发对象断
   assert.deepEqual(plan.taskNames, ['HosoTimetable', 'HosoTimetable-Watchdog']);
   assert.equal(plan.taskArgs.watchdog.trigger, 'LogonTrigger -AtLogOn', '登录触发必须保留');
   assert.equal(plan.taskArgs.watchdog.repetitionInterval, '2min');
-  assert.equal(plan.taskArgs.watchdog.repetitionDuration, 'unlimited');
+  assert.equal(plan.taskArgs.watchdog.repetitionDuration, 'P3650D', 'PLAN 不得再写 unlimited');
+  assert.equal(plan.taskArgs.watchdog.repetitionIntervalIso, 'PT2M');
+  assert.deepEqual(plan.taskArgs.watchdog.triggers.map((t) => t.class), ['MSFT_TaskLogonTrigger', 'MSFT_TaskTimeTrigger']);
+  assert.equal(plan.taskArgs.watchdog.triggers[1].repetitionDuration, 'P3650D');
+  assert.equal(plan.taskArgs.watchdog.fallback.repetitionDuration, 'P3650D');
   assert.equal(fs.existsSync(dataDir), false, '-DryRun 不得创建数据目录');
 
   const installText = read(path.join(SCRIPTS, 'install-windows.ps1'));

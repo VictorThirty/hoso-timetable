@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
@@ -220,6 +220,15 @@ test('[P15] 三档响应式与弹窗边界', async ({ page }) => {
 
 test('[VISUAL] 颜色/形状预算', async ({ page }) => {
   await gotoReady(page, 'ready', READY_NOW);
+  // endfield.css 里唯一的 radial-gradient 是 :root[data-ef-ground='grid'] 下
+  // .ef-contours::before 的遮罩（不是装饰性背景渐变）；本项目用 data-ef-ground="contours"。
+  // 静态断言把这一点写进规则，动态审计同时覆盖伪元素，避免 body * 漏检造成空验证。
+  const kitCss = readFileSync(path.resolve('src/vendor/endfield/endfield.css'), 'utf8');
+  const radialLines = kitCss.split(/\r?\n/).filter((line) => line.includes('radial-gradient'));
+  expect(radialLines.length).toBeGreaterThan(0);
+  for (const line of radialLines) {
+    expect(line).toMatch(/(?:-webkit-)?mask:\s*radial-gradient/);
+  }
   for (const theme of ['light', 'dark'] as const) {
     await setTheme(page, theme);
     const audit = await page.evaluate(() => {
@@ -279,6 +288,24 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
           if (!contour && !hatch && !cut && !mono) backgrounds.push({ cls: label, image });
         }
       }
+      // 伪元素轮次：body * 不含 ::before/::after，单独检查 pseudo 的 backgroundImage / maskImage。
+      // 只允许 .ef-contours::before 的等高线遮罩使用 radial-gradient；任何伪元素装饰背景都不允许。
+      const pseudoRadial: { owner: string; pseudo: string; property: string; image: string }[] = [];
+      for (const el of elements) {
+        for (const pseudo of ['::before', '::after']) {
+          const ps = getComputedStyle(el, pseudo);
+          const owner = `${el.tagName}.${String(el.className).trim().replace(/\s+/g, '.')}.${pseudo}`;
+          for (const [property, value] of [
+            ['backgroundImage', ps.backgroundImage],
+            ['maskImage', ps.maskImage],
+            ['webkitMaskImage', ps.webkitMaskImage],
+          ] as const) {
+            if (typeof value === 'string' && value.includes('radial-gradient')) {
+              pseudoRadial.push({ owner, pseudo, property, image: value });
+            }
+          }
+        }
+      }
       const yellowBig = elements
         .filter((el) => getComputedStyle(el).backgroundColor === 'rgb(255, 250, 0)')
         .map((el) => {
@@ -294,6 +321,7 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
         twoTone,
         oversized,
         radial: elements.filter((el) => getComputedStyle(el).backgroundImage.includes('radial-gradient')).length,
+        pseudoRadial,
         yellowBig,
         font: getComputedStyle(document.body).fontFamily,
         text: document.body.innerText,
@@ -306,6 +334,15 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
     expect(audit.twoTone, `${theme} 2 色以上装饰性渐变`).toEqual([]);
     expect(audit.oversized, `${theme} 大面积装饰渐变`).toEqual([]);
     expect(audit.radial, `${theme} radial-gradient`).toBe(0);
+    expect(
+      audit.pseudoRadial.filter((entry) => entry.property === 'backgroundImage'),
+      `${theme} 伪元素装饰性 radial-gradient 背景`,
+    ).toEqual([]);
+    for (const entry of audit.pseudoRadial) {
+      expect(entry.owner, '仅允许 .ef-contours::before 的等高线遮罩出现 radial-gradient').toContain('.ef-contours.::before');
+      expect(entry.pseudo).toBe('::before');
+      expect(['maskImage', 'webkitMaskImage']).toContain(entry.property);
+    }
     expect(audit.yellowBig).toHaveLength(1);
     expect(audit.yellowBig[0].cls).toContain('countdown-block');
     expect(audit.text).not.toContain('·');

@@ -89,7 +89,9 @@ test('状态标签、倒计时格式与粗粒度 ariaText', () => {
   assert.equal(st(startMs - 2 * 3_600_000).countdown, '02:00:00');
   assert.equal(st(startMs - 25 * 3_600_000).countdown, '1天 01:00:00');
   assert.equal(st(startMs - 25 * 3_600_000).kind, 'upcoming');
-  assert.equal(st(startMs - 24 * 3_600_000).countdown, '1天 00:00:00');
+  // 规格 §2.4「超过 24 小时」：恰好 24h 仍用 HH:mm:ss，86401s 起才进入天分支
+  assert.equal(st(startMs - 24 * 3_600_000).countdown, '24:00:00');
+  assert.equal(st(startMs - (24 * 3_600_000 + 1000)).countdown, '1天 00:00:01');
   assert.equal(st(startMs - 49 * 3_600_000).countdown, '2天 01:00:00');
   // 未播阶段 ariaText 用开播时刻的北京时间 HH:mm，不含秒与倒计时
   assert.ok(!upcoming.ariaText.includes('00:00:01'));

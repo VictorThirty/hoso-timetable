@@ -55,7 +55,7 @@ npm run service:stop       # 只停止本服务（按 pid + runtime 路径 + 命
 | `data/status.json` | 刷新状态、自动补刷退避进度 |
 | `data/refresh.lock` | 单飞刷新锁 |
 | `cache/` | bangumi-data 远端快照缓存（含 ETag） |
-| `logs/` | `server.log`、`watchdog.log`、`install.log`，单文件 5MB 轮转 1 份 |
+| `logs/` | `server.log`、`watchdog.log`：单文件 5MB 轮转 1 份（`.1`）；`install.log`：只增写，不轮转 |
 | `runtime/` | 后台独立使用的 `node-<版本>-<哈希前8位>.exe` 副本 |
 | `launcher/` | 安装器生成的隐藏启动器（VBS 或 PowerShell） |
 | `config.json` | 仅 `host` 与 `port` 两个键 |
