@@ -55,6 +55,12 @@ export async function updateStandaloneSnapshot(doc, { root = PROJECT_ROOT } = {}
     if (error?.code === 'ENOENT') return { updated: false, reason: 'missing', path: file };
     throw error;
   }
+  // 刷新回调传入的是原始缓存 doc（不带 serverNow）。前端把它当作 ScheduleResponse
+  // 校验，缺 serverNow 会导致整份快照被判无效、离线页显示“没有数据”。
+  // 用 meta.generatedAt 作为值，保证同一份缓存重复写入幂等。
+  if (typeof doc.serverNow !== 'string') {
+    doc = { ...doc, serverNow: doc?.meta?.generatedAt ?? new Date().toISOString() };
+  }
   const next = replaceEmbeddedData(html, doc);
   if (next === html) return { updated: false, reason: 'unchanged', path: file };
   await atomicWriteFile(file, next);

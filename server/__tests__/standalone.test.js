@@ -68,12 +68,40 @@ test('updateStandaloneSnapshot 缺文件返回 missing，写入后可由成功�
   const next = makeScheduleDoc({ name: 'empty-week' });
   const result = await updateStandaloneSnapshot(next, { root });
   assert.deepEqual(result, { updated: true, reason: 'updated', path: file });
-  assert.equal(fs.readFileSync(file, 'utf8'), template(next));
+  // 写入时会补齐 serverNow（取 meta.generatedAt 保证幂等）
+  assert.equal(
+    fs.readFileSync(file, 'utf8'),
+    template({ ...next, serverNow: next.meta.generatedAt }),
+  );
   assert.deepEqual(await updateStandaloneSnapshot(next, { root }), {
     updated: false,
     reason: 'unchanged',
     path: file,
   });
+});
+
+test('刷新回调写入的原始缓存缺少 serverNow 时，快照必须补齐字段（否则离线页判定无数据）', async (t) => {
+  const root = tempDir(t);
+  const file = standaloneFilePath(root);
+  // 构建时写入的快照带 serverNow（构建脚本会补）
+  const built = makeScheduleDoc({ name: 'ready' });
+  built.serverNow = '2026-12-20T18:00:00.000Z';
+  fs.writeFileSync(file, template(built), 'utf8');
+
+  // 刷新成功回调传入的是原始缓存 doc，不带 serverNow —— 这是真实故障路径
+  const cacheDoc = makeScheduleDoc({ name: 'empty-week' });
+  assert.equal(cacheDoc.serverNow, undefined);
+  await updateStandaloneSnapshot(cacheDoc, { root });
+
+  const html = fs.readFileSync(file, 'utf8');
+  const raw = html.slice(
+    html.indexOf(DATA_BEGIN) + DATA_BEGIN.length,
+    html.indexOf(DATA_END),
+  );
+  const embedded = JSON.parse(raw);
+  assert.equal(typeof embedded.serverNow, 'string');
+  assert.ok(!Number.isNaN(Date.parse(embedded.serverNow)));
+  assert.equal(embedded.items.length, cacheDoc.items.length);
 });
 
 test('刷新成功后调用 onSuccess，回调失败只记 warn 不影响刷新', async (t) => {

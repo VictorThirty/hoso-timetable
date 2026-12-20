@@ -84,8 +84,12 @@ function getEmbeddedSchedule(): ScheduleResponse | null {
   if (typeof window === 'undefined') return null;
   const raw = (window as Window & { __HOSO_STANDALONE_DATA__?: unknown })
     .__HOSO_STANDALONE_DATA__;
-  if (!isScheduleResponse(raw)) return null;
-  return { ...raw, serverNow: new Date().toISOString() };
+  // 内嵌快照来自缓存，可能不带 serverNow；该字段应由运行时提供，
+  // 因此先补齐再套统一校验，避免旧版快照缺字段时整份数据被判无效。
+  if (!isRecord(raw) || !isRecord(raw.meta) || !Array.isArray(raw.items)) return null;
+  const withNow = { ...raw, serverNow: new Date().toISOString() };
+  if (!isScheduleResponse(withNow)) return null;
+  return withNow;
 }
 
 function isAbortError(error: unknown): boolean {
