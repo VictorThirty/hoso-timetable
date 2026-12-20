@@ -43,7 +43,7 @@ export function CommandBar({
   return (
     <header className="ef-cmdbar hoso-cmdbar">
       <a className="brand hoso-brand" href="/">
-        <span className="seal hoso-seal" aria-hidden="true">
+        <span className="seal ef-seal hoso-seal" aria-hidden="true">
           放
         </span>
         <span className="hoso-brand-name">放送表</span>

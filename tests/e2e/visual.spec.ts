@@ -228,31 +228,55 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
       const textShadow = elements.filter((el) => getComputedStyle(el).textShadow !== 'none').length;
       const shadows: string[] = [];
       const backgrounds: { cls: string; image: string }[] = [];
-      const cutClasses = /\b(ef-btn|ef-chip|ef-tag|ef-state|ef-panel|ef-seal|ef-tri|ef-notice|ef-progress|ef-search|ef-skeleton|hoso-seal|hoso-tri|hoso-next|hoso-rail-day|hoso-genre-more|hoso-marker)\b/;
+      const twoTone: string[] = [];
+      const oversized: string[] = [];
+      // brief 逐字白名单：.ef-btn/.ef-chip/.ef-tag/.ef-state/.ef-panel.cut-*/.ef-seal/.ef-tri；
+      // 不借「等切角/选中/徽章类」自行扩充，也不放松 .ef-panel 的 cut-* 限制。
+      const cutClasses = /\b(ef-btn|ef-chip|ef-tag|ef-state|ef-seal|ef-tri)\b/;
+      const panelCutClass = /(?:^|\s)cut-[\w-]+/;
+      // 大面积装饰渐变不得出现：白名单渐变仅限小面积切角/选中/徽章与进度/高亮指示器。
+      // 6000px² 远高于实测 chip(2703)/seal(1296)/进度条(4396)/marker(1753)，远低于看板(>100000)。
+      // 唯一例外是 brief 明许的「斜线纹硬影」独立元素（hoso-board-shadow 的 repeating-linear-gradient）。
+      const SMALL_AREA_CAP = 6000;
       for (const el of elements) {
         const cs = getComputedStyle(el);
         const cls = String(el.className);
+        const label = `${el.tagName}.${cls.split(' ')[0]}`;
+        const rect = el.getBoundingClientRect();
+        const area = rect.width * rect.height;
         if (cs.boxShadow !== 'none') {
           const parts = cs.boxShadow.split(/\s+/);
           const inset = parts.includes('inset');
           const lengths = parts.filter((p) => /^-?[\d.]+px$/.test(p)).map(parseFloat);
           const blur = lengths[2] ?? 0;
           const ok = inset && blur === 0 && lengths.every((v) => Math.abs(v) <= 4);
-          if (!ok) shadows.push(`${el.tagName}.${cls.split(' ')[0]}:${cs.boxShadow}`);
+          if (!ok) shadows.push(`${label}:${cs.boxShadow}`);
         }
         if (cs.backgroundImage !== 'none') {
           const image = cs.backgroundImage;
-          // 透明色不算颜色；≥2 种实色即为被禁止的装饰性渐变
-          const colors = (image.match(/rgba?\([^)]+\)/g) ?? []).filter(
-            (c) => !/^rgba\(\s*0,\s*0,\s*0,\s*0\)$/.test(c),
+          // 透明停靠点不算颜色；computed 会把 color-mix 解析成 color(srgb ...) 形式，也要计入。
+          const colors = (image.match(/(?:rgba?|color)\([^)]+\)/g) ?? []).filter(
+            (c) => !/^rgba\(0,\s*0,\s*0,\s*0\)$/.test(c) && !/\/\s*0\)$/.test(c),
           );
           const distinct = new Set(colors).size;
-          const diagonal = /^linear-gradient\((-?135|-?45)deg/.test(image);
-          const hatch = image.includes('repeating-linear-gradient');
-          // 斜线切角渐变只给白名单类；其余单色（含透明）linear-gradient 只作填充/进度，不算装饰渐变
-          const cut = diagonal && cutClasses.test(cls) && distinct <= 1;
-          const mono = !diagonal && /^linear-gradient\(/.test(image) && distinct <= 1;
-          if (!hatch && !cut && !mono) backgrounds.push({ cls: `${el.tagName}.${cls.split(' ')[0]}`, image });
+          const gradientCount = (image.match(/gradient\(/g) ?? []).length;
+          const diagonal = /^linear-gradient\((-?45|-?135)deg,/.test(image);
+          // 等高线遮罩：只允许 kit 的两张 contour SVG，且不得夹带任何渐变层。
+          const urls = image.match(/url\([^)]*\)/g) ?? [];
+          const contour = gradientCount === 0 && urls.length > 0 && urls.every((u) => /contour-[ab]\.svg/.test(u));
+          // 斜线纹：必须是 ±45°/±135° 的 repeating-linear-gradient，且只有 1 种非透明色。
+          const hatch = /^repeating-linear-gradient\((-?45|-?135)deg,/.test(image)
+            && gradientCount === 1 && distinct <= 1;
+          // 切角渐变：±45°/±135°、单层、单色、brief 白名单类（.ef-panel 必须带 cut-*）、面积封顶。
+          const cutAllowed = cutClasses.test(cls) || (/\bef-panel\b/.test(cls) && panelCutClass.test(cls));
+          const cut = diagonal && gradientCount === 1 && distinct <= 1 && cutAllowed && area <= SMALL_AREA_CAP;
+          // 单色填充渐变：只给 kit 进度条 i 与高亮指示器，面积同样封顶，不开放给任意元素/任意角度的装饰层。
+          const indicator = el.matches('.ef-progress > i, .ef-marker');
+          const mono = !diagonal && /^linear-gradient\(/.test(image) && gradientCount === 1
+            && distinct <= 1 && indicator && area <= SMALL_AREA_CAP;
+          if (gradientCount > 0 && distinct >= 2) twoTone.push(`${label}:${image}`);
+          if (gradientCount > 0 && area > SMALL_AREA_CAP && !hatch) oversized.push(`${label}:${Math.round(area)}px²`);
+          if (!contour && !hatch && !cut && !mono) backgrounds.push({ cls: label, image });
         }
       }
       const yellowBig = elements
@@ -267,6 +291,8 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
         textShadow,
         shadows,
         backgrounds,
+        twoTone,
+        oversized,
         radial: elements.filter((el) => getComputedStyle(el).backgroundImage.includes('radial-gradient')).length,
         yellowBig,
         font: getComputedStyle(document.body).fontFamily,
@@ -277,6 +303,8 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
     expect(audit.textShadow, `${theme} text-shadow`).toBe(0);
     expect(audit.shadows, `${theme} 装饰性投影`).toEqual([]);
     expect(audit.backgrounds, `${theme} 违规背景图`).toEqual([]);
+    expect(audit.twoTone, `${theme} 2 色以上装饰性渐变`).toEqual([]);
+    expect(audit.oversized, `${theme} 大面积装饰渐变`).toEqual([]);
     expect(audit.radial, `${theme} radial-gradient`).toBe(0);
     expect(audit.yellowBig).toHaveLength(1);
     expect(audit.yellowBig[0].cls).toContain('countdown-block');
