@@ -6,7 +6,7 @@
 param(
   [string]$DataDir,
   [string]$HealthUrl,
-  [datetime]$Now,
+  [datetime]$Now = [datetime]::MinValue,
   [string]$StatePath
 )
 
@@ -21,7 +21,9 @@ if ([string]::IsNullOrWhiteSpace($DataDir)) { $DataDir = $configuredDataDir }
 $DataDir = Get-HosoFullPath $DataDir
 $port = Get-HosoServicePort $DataDir
 if ([string]::IsNullOrWhiteSpace($HealthUrl)) { $HealthUrl = "http://127.0.0.1:$port/api/health" }
-if ($Now -eq [datetime]::MinValue) { $Now = [datetime]::UtcNow }
+# PowerShell 5.1 用 -File 调用且不传 -Now 时，[datetime] 参数可能绑定为 $null；
+# 必须同时兜住 $null 与 MinValue，否则 $Now.ToUniversalTime() 抛错会让看门狗静默失效。
+if ($null -eq $Now -or $Now -eq [datetime]::MinValue) { $Now = [datetime]::UtcNow }
 $logDir = Join-Path $DataDir 'logs'
 $logPath = Join-Path $logDir 'watchdog.log'
 if ([string]::IsNullOrWhiteSpace($StatePath)) { $StatePath = Join-Path $logDir 'watchdog.state.json' }

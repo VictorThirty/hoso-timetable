@@ -248,19 +248,26 @@ function Register-HosoTasks {
   Register-ScheduledTask -TaskName $MAIN_TASK -Action $action -Trigger $logon -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
 
   $watchdogAction = New-ScheduledTaskAction -Execute $wscript -Argument ('//B //Nologo "' + (Join-Path $DataDir 'launcher/health-repair.vbs') + '"') -WorkingDirectory $ProjectRoot
-  # 登录触发始终保留；重复间隔只作为触发器上的 Repetition 附加，失败时仅降级重复、不换掉触发器
+  # 登录触发始终保留；另注册一个从当前时刻起的重复触发，保证安装后立即每 2 分钟巡检。
+  # LogonTrigger 上的 Repetition 只在下次登录时才开始，单独用它会导致安装后到下次登录前完全没有看门狗。
   $watchdogTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
+  $watchdogRepeatTrigger = $null
   try {
-    $repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)).Repetition
-    if ($null -ne $repetition) { $watchdogTrigger.Repetition = $repetition }
+    $watchdogRepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)
   } catch {
-    Write-Output '警告：无法附加 2 分钟重复，看门狗仍保留登录触发。'
+    # 降级：把重复附加到登录触发器，至少保证登录后有巡检
+    try {
+      $repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)).Repetition
+      if ($null -ne $repetition) { $watchdogTrigger.Repetition = $repetition }
+    } catch { }
+    Write-Output '警告：无法建立立即重复的触发，已降级为登录触发上的重复。'
   }
+  $watchdogTriggers = if ($null -ne $watchdogRepeatTrigger) { @($watchdogTrigger, $watchdogRepeatTrigger) } else { @($watchdogTrigger) }
   $watchdogSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 1)
   $watchdogRegistered = $false
   try {
-    Register-ScheduledTask -TaskName $WATCHDOG_TASK -Action $watchdogAction -Trigger $watchdogTrigger -Principal $principal -Settings $watchdogSettings -Force -ErrorAction Stop | Out-Null
+    Register-ScheduledTask -TaskName $WATCHDOG_TASK -Action $watchdogAction -Trigger $watchdogTriggers -Principal $principal -Settings $watchdogSettings -Force -ErrorAction Stop | Out-Null
     $watchdogRegistered = $true
   } catch {
     # 主任务注册成功时，看门狗注册失败不得触发启动文件夹回退（那会彻底禁用自动巡检）

@@ -6,6 +6,7 @@ import {
   makeScheduleDoc as makeScheduleDocRaw,
 } from '../../test/fixtures/schedule-fixtures.js';
 import type { ScheduleItem, ScheduleResponse } from '../../src/types';
+import { waitForLayout } from './helpers';
 
 // 夹具 JS 工厂的 nowIso 默认参数会被 TS 推断为单一字面量；E2E 需要任意 nowIso，故收窄为显式签名。
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -42,6 +43,7 @@ async function openShell(page: Page, body: unknown, nowIso: string): Promise<voi
   await mockSchedule(page, body);
   await page.goto('/');
   await expect(page.locator('h1')).toHaveText('本周放送');
+  await waitForLayout(page);
 }
 
 /** 记录隐藏 live region 的每次实际文本变化（用于断言“只播报一次、不每秒改”）。 */

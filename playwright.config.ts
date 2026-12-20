@@ -2,8 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  // Windows 本机 Edge + 固定时钟下上下文拆除偶发超时，限制并行度并放宽单例超时。
-  workers: 4,
+  // Windows 本机 Edge + 固定时钟下 4 workers 会造成字体加载滞后与上下文拆除超时，
+  // 限制为 2 workers 并放宽单例超时，保证 37 项离线验收稳定。
+  workers: 2,
   timeout: 60_000,
   use: {
     baseURL: 'http://127.0.0.1:4173',

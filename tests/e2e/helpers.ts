@@ -182,6 +182,23 @@ export async function installLcpObserver(page: Page): Promise<void> {
   });
 }
 
+/**
+ * 等待首屏布局稳定：自托管字体加载与 .ef-in-power 入场动画（520ms + 延迟，
+ * transform 期间点击命中点会落在 main 上）都会让 Playwright 的
+ * scrollIntoViewIfNeeded 反复滚动（实测 424px），令“切日不滚动”断言误报。
+ * 只等字体与有限时长的动画结束（排除无限循环动画），不改变任何断言语义。
+ */
+export async function waitForLayout(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const root = document.querySelector('.hoso-app') ?? document.documentElement;
+    const animations = root
+      .getAnimations({ subtree: true })
+      .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 /** 读取 LCP（ms）与累计 CLS。 */
 export async function readPerformance(page: Page): Promise<PerformanceMetrics> {
   return page.evaluate(() => {
@@ -223,6 +240,7 @@ export async function gotoReady(
   const handle = await mockSchedule(page, schedule ?? body ?? {});
   await page.goto('/');
   await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
+  await waitForLayout(page);
   return {
     body,
     consoleErrors,

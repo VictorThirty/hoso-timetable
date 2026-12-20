@@ -546,6 +546,19 @@ $rows | ConvertTo-Json -Compress -Depth 6`,
   assert.match(read(path.join(repairDir, 'logs', 'watchdog.log')), /fail start/);
   assert.equal(JSON.parse(read(statePath)).failures, 2);
   assert.match(read(path.join(repairDir, 'logs', 'watchdog.last')), /^2026-12-20T12:30:00/);
+
+  // 不传 -Now 时 [datetime] 参数可能绑定为 $null：必须回落到 UtcNow 且日志/状态正常写入
+  const noNowDir = path.join(makeTempDir(t), '数据 目录');
+  fs.mkdirSync(noNowDir, { recursive: true });
+  const noNowState = path.join(noNowDir, 'watchdog.state.json');
+  const noNow = await runScript('health-repair.ps1', [
+    '-DataDir', noNowDir,
+    '-HealthUrl', foreignUrl,
+    '-StatePath', noNowState,
+  ]);
+  assert.equal(noNow.code, 0, `stdout=${noNow.stdout}\nstderr=${noNow.stderr}`);
+  assert.match(read(path.join(noNowDir, 'logs', 'watchdog.log')), /foreign log-foreign/);
+  assert.equal(JSON.parse(read(noNowState)).failures, 0);
 });
 
 test('卸载默认保留数据；-DryRun 列出将删项；Remove-VerifiedDataDir 只删带 install-state 标记的指定临时目录', { skip: SKIP }, async (t) => {
