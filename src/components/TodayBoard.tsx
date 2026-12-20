@@ -2,11 +2,8 @@ import type { CSSProperties, MouseEvent } from 'react';
 
 import { formatClock, formatDateDot, formatEpisode } from '../../shared/format.js';
 import { secondsToBeijingSlot } from '../../shared/time.js';
-import {
-  buildNextUpView,
-  getAiringStatus,
-  getBoardProgress,
-} from '../lib/airing';
+import { buildNextUpView, getAiringStatus } from '../lib/airing';
+import type { BoardProgress } from '../lib/airing';
 import type { ScheduleItem, WeekDay } from '../types';
 
 export interface TodayBoardProps {
@@ -14,6 +11,7 @@ export interface TodayBoardProps {
   weekDays: WeekDay[];
   today: WeekDay;
   items: ScheduleItem[];
+  progress: BoardProgress;
   onOpenDetail(item: ScheduleItem, trigger: HTMLButtonElement): void;
 }
 
@@ -24,9 +22,8 @@ export interface TodayBoardProps {
  * - “下一部”与 T9 侧栏共用 buildNextUpView；回退句逐字按设计 §2.5，且不渲染按钮；
  * - 底部真实进度 本周已播 N / M 条（0 条隐藏整行）。
  */
-export function TodayBoard({ nowMs, today, items, onOpenDetail }: TodayBoardProps) {
+export function TodayBoard({ nowMs, today, items, progress, onOpenDetail }: TodayBoardProps) {
   const view = buildNextUpView(items, nowMs);
-  const progress = getBoardProgress(items, nowMs);
   const primary = view.primary;
   const dayNumber = String(today.weekday).padStart(2, '0');
   const weekdayLabel = `${today.zh}，本周第 ${today.weekday} 天`;

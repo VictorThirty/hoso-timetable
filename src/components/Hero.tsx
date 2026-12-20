@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 
 import { formatShortDate } from '../../shared/format.js';
+import type { BoardProgress } from '../lib/airing';
+import type { ScheduleItem, WeekDay } from '../types';
 
 export interface HeroProps {
   weekNumber: number;
@@ -9,6 +11,9 @@ export interface HeroProps {
   weekEndDate: string;
   seasonTotal: number;
   weekTotal: number;
+  items: ScheduleItem[];
+  weekDays: WeekDay[];
+  progress: BoardProgress;
 }
 
 /**
@@ -24,10 +29,21 @@ export function Hero({
   weekEndDate,
   seasonTotal,
   weekTotal,
+  items,
+  weekDays,
+  progress,
 }: HeroProps) {
   const startShort = formatShortDate(weekStartDate);
   const endShort = formatShortDate(weekEndDate);
   const rangeLabel = `${startShort}—${endShort}`;
+
+  // 峰值日由真实排期按 weekday 派生；已播进度由 App 的 getBoardProgress 单一来源传入。
+  const perDay = [0, 0, 0, 0, 0, 0, 0];
+  for (const item of items) {
+    if (item.weekday >= 1 && item.weekday <= 7) perDay[item.weekday - 1] += 1;
+  }
+  const peakCount = Math.max(...perDay);
+  const peakDay = peakCount > 0 ? (weekDays[perDay.indexOf(peakCount)] ?? null) : null;
 
   return (
     <section className="hoso-hero" aria-labelledby="hero-title">
@@ -67,7 +83,7 @@ export function Hero({
 
       <ul
         className="ef-facts ef-field hoso-hero-facts ef-in-power"
-        aria-label={`本周 ${rangeLabel}，当季开播 ${seasonTotal} 部，本周 ${weekTotal} 条更新，北京时间 UTC+8`}
+        aria-label={`本周 ${rangeLabel}，当季开播 ${seasonTotal} 部，本周 ${weekTotal} 条更新，峰值 ${peakDay ? `${peakDay.zh} ${peakCount} 条` : '无'}，已播 ${progress.pastCount} / ${progress.total} 条，北京时间 UTC+8`}
         style={{ '--i': 1 } as CSSProperties}
       >
         <li>
@@ -75,6 +91,16 @@ export function Hero({
         </li>
         <li>当季开播 {seasonTotal} 部</li>
         <li>本周 {weekTotal} 条更新</li>
+        {peakDay ? (
+          <li>
+            本周峰值：{peakDay.zh}（<span className="hoso-fact-num">{peakCount}</span> 条）
+          </li>
+        ) : null}
+        {progress.total > 0 ? (
+          <li>
+            已播 <span className="hoso-fact-num">{`${progress.pastCount} / ${progress.total}`}</span> 条
+          </li>
+        ) : null}
         <li>
           北京时间 <span lang="en">UTC+8</span>
         </li>

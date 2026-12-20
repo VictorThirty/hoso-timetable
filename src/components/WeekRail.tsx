@@ -87,7 +87,12 @@ export function WeekRail({
                   {isToday ? <span className="hoso-rail-today">今日</span> : null}
                   {isToday ? <span className="hoso-rail-today-short">今</span> : null}
                 </span>
-                <span className="hoso-rail-date ef-field">{day.label}</span>
+                <span className="hoso-rail-dateline">
+                  <span className="hoso-rail-no" lang="en">
+                    No.0{day.weekday}
+                  </span>
+                  <span className="hoso-rail-date ef-field">{day.label}</span>
+                </span>
                 <span className="hoso-rail-bar-area">
                   <span className="hoso-rail-bar" />
                 </span>

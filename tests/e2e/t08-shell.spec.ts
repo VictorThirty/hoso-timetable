@@ -548,3 +548,98 @@ test('[T08-CUT] 切角分层：周列左上、下一部右上、筛选直角、�
   // 筛选块是状态切换不是动作：直角平涂，无切角渐变
   await expect(page.locator('.hoso-genre').first()).toHaveCSS('background-image', 'none');
 });
+
+/**
+ * Task 3 真实数据层次：首屏峰值/已播（与看板同源）、周列编号、看板可见进度。
+ * 所有期望值均由夹具真实字段派生，不写死编造数字。
+ */
+test('[T08-FACTS] hero facts 字段行含峰值日与已播进度，数字与看板同源', async ({ page }) => {
+  const nowIso = FIXTURE_NOWS.ready;
+  const nowMs = Date.parse(nowIso);
+  const body = readyBody(nowIso);
+  await openShell(page, body, nowIso);
+
+  const perDay = [0, 0, 0, 0, 0, 0, 0];
+  for (const item of body.items) perDay[item.weekday - 1] += 1;
+  const peakCount = Math.max(...perDay);
+  const peakDay = body.meta.weekDays[perDay.indexOf(peakCount)];
+  const pastCount = body.items.filter((item) => item.airingAt * 1000 <= nowMs).length;
+
+  const facts = page.locator('.hoso-hero-facts');
+  await expect(facts).toContainText(`本周峰值：${peakDay.zh}（${peakCount} 条）`);
+  await expect(facts).toContainText(`已播 ${pastCount} / ${body.meta.weekTotal} 条`);
+  await expect(facts).toHaveAttribute('aria-label', new RegExp(`峰值.*${peakCount}`));
+  // 与看板同源：同一 now 下两处数字一致
+  await expect(page.locator('.hoso-board')).toContainText(
+    `本周已播 ${pastCount} / ${body.meta.weekTotal} 条`,
+  );
+  // 新增数字走等宽宽体字段
+  await expect(facts.locator('.hoso-fact-num').first()).toHaveCSS(
+    'font-variant-numeric',
+    'tabular-nums',
+  );
+});
+
+test('[T08-RAIL-DIGITS] 周列 rail No.0n 宽体编号与真实计数一致', async ({ page }) => {
+  const body = readyBody();
+  await openShell(page, body, FIXTURE_NOWS.ready);
+
+  const days = page.locator('.hoso-rail-day');
+  await expect(days).toHaveCount(7);
+
+  // 宽体编号 No.0n = 真实 weekday（1=周一..7=周日），不是新日期刻度
+  const nums = await days.evaluateAll((els) =>
+    els.map((el) => el.querySelector('.hoso-rail-no')?.textContent ?? ''),
+  );
+  expect(nums).toEqual(body.meta.weekDays.map((day) => `No.0${day.weekday}`));
+
+  // data-digits 沿用既有：count>=100 为 '3' 否则 '2'；既有计数仍等于真实 count
+  const digits = await days.evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-digits')),
+  );
+  expect(digits).toEqual(body.meta.dayCounts.map((count) => (count >= 100 ? '3' : '2')));
+  const counts = await days.evaluateAll((els) =>
+    els.map((el) => el.querySelector('.hoso-rail-num')?.textContent ?? ''),
+  );
+  expect(counts).toEqual(body.meta.dayCounts.map(String));
+
+  // 编号与既有日期刻度并列存在，且为等宽宽体
+  await expect(days.first()).toContainText(body.meta.weekDays[0].label);
+  await expect(days.first().locator('.hoso-rail-no')).toHaveCSS(
+    'font-variant-numeric',
+    'tabular-nums',
+  );
+});
+
+test('[T08-PROGRESS] 看板 progress 唯一进度条：计数型 aria、百分比读数、可见黄填充', async ({
+  page,
+}) => {
+  const nowIso = FIXTURE_NOWS.ready;
+  const body = readyBody(nowIso);
+  await openShell(page, body, nowIso);
+
+  const pastCount = body.items.filter((item) => item.airingAt * 1000 <= Date.parse(nowIso)).length;
+  const total = body.meta.weekTotal;
+  const percentText = `${String(Math.round((pastCount / total) * 100)).padStart(3, '0')}%`;
+
+  const progress = page.locator('.hoso-board [role="progressbar"]');
+  await expect(progress).toHaveCount(1);
+  // ARIA 保持计数语义：aria-valuemin/max/now 都是条数，不是百分比
+  await expect(progress).toHaveAttribute('aria-valuemin', '0');
+  await expect(progress).toHaveAttribute('aria-valuemax', String(total));
+  await expect(progress).toHaveAttribute('aria-valuenow', String(pastCount));
+  await expect(progress).not.toHaveAttribute('aria-valuenow', percentText);
+  // 百分比读数由既有 percentText 呈现
+  await expect(progress.locator('.hoso-board-progress-readout')).toHaveText(percentText);
+
+  // 填充宽度来自真实 ratio，条身加厚、直角、纯色填充无渐变
+  const p = await progress.evaluate((el) => el.style.getPropertyValue('--p').trim());
+  expect(p).toBe(String(pastCount / total));
+  const fill = await progress.locator('i').evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { height: parseFloat(cs.height), radius: cs.borderRadius, bg: cs.backgroundImage };
+  });
+  expect(fill.height).toBeGreaterThanOrEqual(12);
+  expect(fill.radius).toBe('0px');
+  expect(fill.bg).toBe('none');
+});

@@ -14,7 +14,7 @@ import { Skeleton, UnknownProgress } from './components/Skeleton';
 import { TodayBoard } from './components/TodayBoard';
 import { WeekRail } from './components/WeekRail';
 import { useScheduleController } from './hooks/useScheduleController';
-import { buildNextUpView } from './lib/airing';
+import { buildNextUpView, getBoardProgress } from './lib/airing';
 import { formatDateTimeDot } from '../shared/format.js';
 
 type Theme = 'light' | 'dark';
@@ -113,6 +113,9 @@ export default function App() {
     phase === 'ready' && weekDays.length > 0 ? (weekDays[todayWeekday - 1] ?? weekDays[0] ?? null) : null;
   const ready = phase === 'ready' && data !== null && effectiveMeta !== null && today !== null && meta !== null;
 
+  // 看板真实进度只算一次（唯一数据源）：首屏“已播 X/Y”与今日看板共用，避免两处派生不一致。
+  const boardProgress = getBoardProgress(data?.items, nowMs);
+
   // 看板是否渲染了“下一部/正在播出”主条目：决定侧栏卡片是否改用墨底纸字倒计时。
   let boardShowsNext = false;
   if (ready && data) {
@@ -167,12 +170,16 @@ export default function App() {
                 weekEndDate={meta.weekEndDate}
                 seasonTotal={meta.seasonTotal}
                 weekTotal={meta.weekTotal}
+                items={data.items}
+                weekDays={weekDays}
+                progress={boardProgress}
               />
               <TodayBoard
                 nowMs={nowMs}
                 weekDays={weekDays}
                 today={today}
                 items={data.items}
+                progress={boardProgress}
                 onOpenDetail={actions.openDetail}
               />
             </div>

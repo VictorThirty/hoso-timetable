@@ -362,6 +362,15 @@ body {
   white-space: nowrap;
 }
 
+/* 峰值/已播等真实数字：宽体等宽、墨色加粗，沿用 ef-field 的 tabular-nums。 */
+.hoso-hero-facts .hoso-fact-num {
+  font-family: var(--ef-font-ui);
+  font-stretch: var(--ef-wide);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ef-ink);
+}
+
 /* ---------- 今日看板（直角白板 + 右下 10px 斜线硬影） ---------- */
 
 .hoso-board-wrap {
@@ -648,8 +657,23 @@ body {
   color: var(--ef-ink-2);
 }
 
+/* 看板进度条：沿用 .ef-progress 唯一计数型节点，加厚为实线黄填充、直角、无渐变。 */
 .hoso-board-progress > i {
+  position: relative;
+  height: 14px;
   margin-top: 0.15rem;
+  overflow: hidden;
+  background: var(--ef-chip);
+  -webkit-mask: none;
+  mask: none;
+}
+
+.hoso-board-progress > i::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--p, 0) * 100%);
+  background: var(--ef-signal);
 }
 
 /* ---------- 七日轨（七天放送） ---------- */
@@ -805,6 +829,30 @@ body {
   line-height: 1.4;
 }
 
+/* 宽体编号 No.0n 与既有日期刻度并列：编号是真实 weekday，不是新日期刻度。 */
+.hoso-rail-dateline {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.3rem;
+  width: 100%;
+}
+
+.hoso-rail-no {
+  font-family: var(--ef-font-ui);
+  font-size: 0.66rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink-2);
+  white-space: nowrap;
+}
+
+.hoso-rail-day.is-selected .hoso-rail-no {
+  color: var(--ef-panel);
+}
+
 .hoso-rail-date {
   display: block;
   font-size: 0.78rem;
@@ -921,6 +969,16 @@ body {
     font-size: 9px;
     line-height: 1.4;
     padding: 0 0.18rem;
+  }
+
+  /* 窄屏列宽不足以并排编号与日期：竖向堆叠，避免横向溢出。 */
+  .hoso-rail-dateline {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .hoso-rail-no {
+    font-size: 9px;
   }
 
   .hoso-rail-date {
