@@ -291,42 +291,34 @@ body {
   color: var(--ef-ink-2);
 }
 
-/* 空心 THIS WEEK 绝对定位右下（bottom:0）；padding-bottom = 空心字号 × 0.84 行高 × 0.86，
-   使空心行与实心 h1 下沿在任意断点都保持约 8% 的视觉压叠，而不溢出容器。 */
+/* 双行字标：实心 h1 与空心 THIS WEEK 均为正常流兄弟，不压叠、不裁字。 */
 .hoso-hero-title {
-  position: relative;
   margin-bottom: 0.5rem;
-  padding-bottom: calc(clamp(2rem, 4.2vw, 4.25rem) * 0.7224);
 }
 
-/* 高于 kit 的 `.ef :is(h1,h2,h3,h4){line-height:1.35}`（0,1,1），保证 0.84 行高生效。 */
+/* 高于 kit 的 `.ef :is(h1,h2,h3,h4){line-height:1.35}`（0,1,1），保证 1.0 行高生效。 */
 .hoso-hero .hoso-hero-h1 {
   margin: 0;
   font-family: var(--ef-font-text);
-  font-size: clamp(3.3rem, 8vw, 8.25rem);
+  font-size: clamp(3rem, 10vw, 11rem);
   font-weight: 900;
-  line-height: 0.84;
-  letter-spacing: -0.03em;
+  line-height: 1;
+  letter-spacing: 0;
   white-space: nowrap;
   color: var(--ef-ink);
 }
 
 .hoso-hero-hollow {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 1;
+  display: block;
   font-family: var(--ef-font-ui);
   font-size: clamp(2rem, 4.2vw, 4.25rem);
   font-stretch: var(--ef-wider);
   font-weight: 900;
-  line-height: 0.84;
-  letter-spacing: 0.01em;
+  line-height: 1;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   color: transparent;
   -webkit-text-stroke: 2px var(--ef-ink);
-  pointer-events: none;
-  user-select: none;
 }
 
 @supports not (-webkit-text-stroke: 1px #000) {
@@ -869,18 +861,6 @@ body {
 }
 
 @media (max-width: 720px) {
-  .hoso-hero .hoso-hero-h1 {
-    font-size: clamp(3.3rem, 15vw, 4.5rem);
-  }
-
-  .hoso-hero-hollow {
-    font-size: clamp(1.5rem, 6vw, 2.2rem);
-  }
-
-  .hoso-hero-title {
-    padding-bottom: calc(clamp(1.5rem, 6vw, 2.2rem) * 0.7224);
-  }
-
   .hoso-lede {
     font-size: 1rem;
     line-height: 1.75;

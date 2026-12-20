@@ -449,3 +449,60 @@ test('[T08-LIVE-START] 跨过下一部开播时刻播报一次（仍为 next 与
   expect(await readLiveSequence(page)).toEqual(['19:30 的作品已开始播出']);
   expect(await status.textContent()).not.toContain('19:10');
 });
+
+/**
+ * Task 1 双行字标（plan Step 1/5）：
+ * 空心行退出绝对定位、成为正常流兄弟；中文 h1 行高/字距不裁字；
+ * 375px 两行内部不溢出；[RM] 下两行完整显示（opacity:1）。
+ */
+test('[T08-HERO] hero 双行字标正常流、不重叠、不裁切', async ({ page }) => {
+  await openShell(page, readyBody(), FIXTURE_NOWS.ready);
+
+  const h1 = page.locator('h1');
+  const hollow = page.locator('.hoso-hero-hollow');
+
+  // 空心行不是绝对定位，作为正常流兄弟渲染
+  await expect(hollow).toHaveCSS('position', 'static');
+
+  // 两行不重叠：空心行顶边在实心 h1 底边之下（2px 容差）
+  const h1Box = await h1.boundingBox();
+  const hollowBox = await hollow.boundingBox();
+  expect(h1Box).not.toBeNull();
+  expect(hollowBox).not.toBeNull();
+  expect(hollowBox!.y).toBeGreaterThan(h1Box!.y + h1Box!.height - 2);
+
+  // 中文不裁字：行高 ≥ 0.98 × 字号，字距非负
+  const h1Metrics = await h1.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const raw = cs.letterSpacing;
+    return {
+      lineHeight: parseFloat(cs.lineHeight),
+      fontSize: parseFloat(cs.fontSize),
+      // Edge 把 `letter-spacing: 0` 计算为 `normal`，它不是负值。
+      letterSpacing: raw === 'normal' ? 0 : parseFloat(raw),
+    };
+  });
+  expect(h1Metrics.lineHeight / h1Metrics.fontSize).toBeGreaterThanOrEqual(0.98);
+  expect(h1Metrics.letterSpacing).toBeGreaterThanOrEqual(0);
+});
+
+test('[T08-HERO-375] hero 375px 下两行字标不溢出', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openShell(page, readyBody(), FIXTURE_NOWS.ready);
+
+  for (const selector of ['h1', '.hoso-hero-hollow']) {
+    const metrics = await page.locator(selector).evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(metrics.scrollWidth, `${selector} 内部溢出`).toBeLessThanOrEqual(metrics.clientWidth);
+  }
+});
+
+test('[T08-HERO-RM] hero 减少动态效果下两行完整显示', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openShell(page, readyBody(), FIXTURE_NOWS.ready);
+
+  await expect(page.locator('h1')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.hoso-hero-hollow')).toHaveCSS('opacity', '1');
+});

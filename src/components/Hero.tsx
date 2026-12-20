@@ -12,8 +12,8 @@ export interface HeroProps {
 }
 
 /**
- * 首屏文案区：// WEEK n / SEASON、实心“本周放送”+ 空心 THIS WEEK（右下压叠）、
- * 两行导语（唯一 .ef-marker 04:00）、主按钮与真实字段行。
+ * 首屏文案区：// WEEK n / SEASON、实心“本周放送”与空心 THIS WEEK 两行独立字标（正常流兄弟，
+ * 不压叠）、两行导语（唯一 .ef-marker 04:00）、主按钮与真实字段行。
  * 入场只由 App 在首次 ready 挂载时播放：h1 与空心字用 kit 的 .ef-in-drive（空心晚 140ms），
  * 字段行用 .ef-in-power（第 2 组，--i:1）。
  */
