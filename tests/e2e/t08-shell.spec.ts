@@ -506,3 +506,45 @@ test('[T08-HERO-RM] hero 减少动态效果下两行完整显示', async ({ page
   await expect(page.locator('h1')).toHaveCSS('opacity', '1');
   await expect(page.locator('.hoso-hero-hollow')).toHaveCSS('opacity', '1');
 });
+
+/**
+ * Task 2 切角分层：按元素角色换位，终结满屏右下角。
+ * 主按钮/周列左上（135deg），下一部卡片右上（-135deg，多边形顶点），筛选块直角平涂。
+ */
+test('[T08-CUT] 切角分层：周列左上、下一部右上、筛选直角、主按钮左上', async ({ page }) => {
+  await openShell(page, readyBody(), FIXTURE_NOWS.ready);
+
+  // 主按钮 .ef-btn.go：左上切角（135deg），mask 双写仍生效
+  const ctaMask = await page.locator('.hoso-hero-cta').evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return cs.maskImage || cs.webkitMaskImage;
+  });
+  expect(ctaMask).toContain('135deg');
+
+  // 周列：左上多边形，左上顶点改为 (cut, 0) 与 (0, cut)，不再有右下顶点
+  const railClip = await page.locator('.hoso-rail-day').first().evaluate(
+    (el) => getComputedStyle(el).clipPath,
+  );
+  expect(railClip).toContain('polygon');
+  expect(railClip).toMatch(/\d+(?:\.\d+)?px 0px/);
+  expect(railClip).toMatch(/0px \d+(?:\.\d+)?px/);
+  expect(railClip).not.toContain('100% calc(100% - 10px)');
+
+  // 下一部（看板按钮）：右上多边形，右上顶点改为 (100% - cut, 0) 与 (100%, cut)
+  const nextClip = await page.locator('.hoso-next').evaluate(
+    (el) => getComputedStyle(el).clipPath,
+  );
+  expect(nextClip).toContain('polygon');
+  expect(nextClip).toMatch(/calc\(100% - \d+(?:\.\d+)?px\) 0px/);
+  expect(nextClip).toMatch(/100% \d+(?:\.\d+)?px/);
+
+  // 侧栏下一部卡片：同为右上
+  const cardClip = await page.locator('.hoso-next-card').evaluate(
+    (el) => getComputedStyle(el).clipPath,
+  );
+  expect(cardClip).toMatch(/calc\(100% - \d+(?:\.\d+)?px\) 0px/);
+  expect(cardClip).toMatch(/100% \d+(?:\.\d+)?px/);
+
+  // 筛选块是状态切换不是动作：直角平涂，无切角渐变
+  await expect(page.locator('.hoso-genre').first()).toHaveCSS('background-image', 'none');
+});

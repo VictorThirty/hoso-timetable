@@ -405,6 +405,25 @@ test('[P17] 焦点/语义/键盘全程', async ({ page }) => {
   await expect(page.locator('#schedule-title')).toBeFocused();
 });
 
+test('[P19] 切角换位后主按钮键盘 focus 圈可见', async ({ page }) => {
+  await gotoReady(page, 'ready', READY_NOW);
+  const cta = page.locator('.hoso-hero-cta');
+
+  // 用 Tab 走到主按钮，确保 :focus-visible 生效
+  for (let i = 0; i < 15 && !(await cta.evaluate((el) => el === document.activeElement)); i += 1) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(cta).toBeFocused();
+
+  const outline = await cta.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { style: cs.outlineStyle, width: cs.outlineWidth, offset: cs.outlineOffset };
+  });
+  expect(outline.style).not.toBe('none');
+  expect(outline.width).toBe('2px');
+  expect(outline.offset).toBe('-4px');
+});
+
 test('[P18] 类型筛选稳定态', async ({ page }) => {
   await gotoReady(page, 'ready', READY_NOW);
   const group = page.getByRole('group', { name: '按类型筛选' });
