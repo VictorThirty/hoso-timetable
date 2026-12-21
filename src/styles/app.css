@@ -272,17 +272,20 @@ body {
 
 /* ---------- 首屏：文案 7 / 看板 5 ---------- */
 
+/* 两栏同一网格行拉伸为等高：左栏字标缩小后仍与右侧看板底边对齐。 */
 .hoso-top {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  align-items: start;
+  align-items: stretch;
   gap: clamp(2rem, 3.4vw, 3.5rem);
   padding-top: 0.2rem;
   padding-bottom: 0.35rem;
 }
 
-/* Hero */
+/* Hero：纵向弹性列，字段行贴底，与看板底部进度条同线。 */
 .hoso-hero {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
@@ -296,11 +299,12 @@ body {
   margin-bottom: 0.2rem;
 }
 
-/* 高于 kit 的 `.ef :is(h1,h2,h3,h4){line-height:1.35}`（0,1,1），保证 1.0 行高生效。 */
+/* 高于 kit 的 `.ef :is(h1,h2,h3,h4){line-height:1.35}`（0,1,1），保证 1.0 行高生效。
+   字号较上一版收小约一成，让左栏与右侧看板视觉等高。 */
 .hoso-hero .hoso-hero-h1 {
   margin: 0;
   font-family: var(--ef-font-text);
-  font-size: clamp(3rem, 10vw, 11rem);
+  font-size: clamp(3rem, 9vw, 9.5rem);
   font-weight: 900;
   line-height: 1;
   letter-spacing: 0;
@@ -311,7 +315,7 @@ body {
 .hoso-hero-hollow {
   display: block;
   font-family: var(--ef-font-ui);
-  font-size: clamp(2rem, 4.2vw, 4.25rem);
+  font-size: clamp(2rem, 3.4vw, 3.5rem);
   font-stretch: var(--ef-wider);
   font-weight: 900;
   line-height: 1;
@@ -324,6 +328,26 @@ body {
 @supports not (-webkit-text-stroke: 1px #000) {
   .hoso-hero-hollow {
     color: var(--ef-ink-2);
+  }
+}
+
+/* kit 的 ef-drive 结束帧是 clip-path: inset(0 -5% 0 0)，会在边框盒上下沿裁掉中文字形
+   溢出的墨迹；这里沿用相同时序的自有帧，只把纵向裁切盒向外放，终态布局不变、不再裁字。 */
+@keyframes hoso-title-drive {
+  from {
+    clip-path: inset(-0.25em 100% -0.25em 0);
+    transform: translateX(-0.12em);
+  }
+  to {
+    clip-path: inset(-0.25em -5% -0.25em 0);
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hoso-hero .hoso-hero-h1,
+  .hoso-hero .hoso-hero-hollow {
+    animation-name: hoso-title-drive;
   }
 }
 
@@ -358,7 +382,16 @@ body {
   mask: linear-gradient(135deg, transparent calc(0.5rem * var(--ef-cut-k)), #000 calc(0.5rem * var(--ef-cut-k) + 0.5px));
 }
 
+/* 字段行收窄一号字距略紧，让“北京时间 UTC+8”与前面的字段同排、不再掉到第二行；
+   同时贴上栏底，与看板进度条底边同线。 */
+.hoso-hero-facts {
+  margin-top: auto;
+  font-size: 0.75rem;
+}
+
 .hoso-hero-facts > li {
+  margin-inline: calc(0.35rem + 1px) calc(-0.35rem - 1px);
+  padding-inline: 0.35rem;
   white-space: nowrap;
 }
 
@@ -379,6 +412,7 @@ body {
   justify-self: end;
   width: 100%;
   max-width: 480px;
+  height: 100%;
 }
 
 .hoso-board-shadow {
@@ -395,6 +429,9 @@ body {
 .hoso-board {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   padding: 0.85rem 1.2rem 1rem;
   background: var(--ef-panel);
 }
@@ -483,6 +520,7 @@ body {
 
 .hoso-board-next {
   margin-top: 0.65rem;
+  margin-bottom: 0.65rem;
   padding-top: 0.65rem;
   border-top: 1px solid var(--ef-rule);
 }
@@ -642,7 +680,7 @@ body {
 }
 
 .hoso-board-progress {
-  margin-top: 0.65rem;
+  margin-top: auto;
   padding-top: 0.55rem;
   border-top: 1px solid var(--ef-rule);
 }
@@ -1240,6 +1278,13 @@ body {
   min-height: 44px;
   padding: 0.35rem 0;
   font-size: 1rem;
+}
+
+/* 全局 `.ef :focus-visible`（0,2,0）会盖掉套件 `.ef-search input { outline: none }`（0,1,1），
+   聚焦时在输入框内部叠出四边轮廓；此处只保留外层 `.ef-search:focus-within` 的底边 trace 线。 */
+.hoso-search input:focus,
+.hoso-search input:focus-visible {
+  outline: none;
 }
 
 .hoso-search input::-webkit-search-cancel-button,

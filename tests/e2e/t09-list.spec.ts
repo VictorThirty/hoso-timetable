@@ -856,3 +856,39 @@ test('[T09-FOOTER] 页脚三列来源、署名与运行说明，外链新窗口�
   expect(asideBox!.y).toBeGreaterThan(listBox!.y);
   expect(footerBox!.y).toBeGreaterThan(asideBox!.y);
 });
+
+/**
+ * 搜索框聚焦：全局 `.ef :focus-visible` 曾盖掉套件的 `input { outline: none }`，
+ * 在输入框内部画出四边轮廓。聚焦后只应保留外层 `.ef-search:focus-within` 的底边 trace 线。
+ */
+test('[T09-SEARCH-FOCUS] 搜索框聚焦不叠内部轮廓，只保留外层底边 trace 线', async ({ page }) => {
+  await openWith(page, readyBody(), FIXTURE_NOWS.ready);
+
+  const input = page.getByRole('searchbox', { name: '搜索番名、原名或别名' });
+  await input.click();
+
+  const styles = await page.evaluate(() => {
+    const wrap = document.querySelector('.hoso-search') as HTMLElement;
+    const el = document.querySelector('.hoso-search input') as HTMLInputElement;
+    const inputStyle = getComputedStyle(el);
+    const wrapStyle = getComputedStyle(wrap);
+    const trace = getComputedStyle(document.documentElement)
+      .getPropertyValue('--ef-trace')
+      .trim();
+    return {
+      focused: document.activeElement === el,
+      focusVisible: el.matches(':focus-visible'),
+      outlineStyle: inputStyle.outlineStyle,
+      boxShadow: wrapStyle.boxShadow,
+      borderBottomColor: wrapStyle.borderBottomColor,
+      traceColor: trace,
+    };
+  });
+
+  expect(styles.focused).toBe(true);
+  expect(styles.focusVisible).toBe(true);
+  expect(styles.outlineStyle, '输入框不应出现内部焦点轮廓').toBe('none');
+  // 外层搜索框仍有聚焦反馈：inset 0 -1px 0 trace 线
+  expect(styles.boxShadow).toContain('inset');
+  expect(styles.boxShadow).toContain('-1px');
+});

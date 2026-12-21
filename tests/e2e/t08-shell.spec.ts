@@ -643,3 +643,66 @@ test('[T08-PROGRESS] 看板 progress 唯一进度条：计数型 aria、百分�
   expect(fill.radius).toBe('0px');
   expect(fill.bg).toBe('none');
 });
+
+/**
+ * 字标裁切：kit 的 ef-drive 结束帧 clip-path 纵向为 0，会把溢出边框的字形墨迹（尤其底部）切掉。
+ * 本地关键帧必须把上下裁切盒外扩（负值），终态不再裁字。
+ */
+test('[T08-HERO-CLIP] 双行字标终态 clip-path 纵向外扩，不裁字形', async ({ page }) => {
+  await openShell(page, readyBody(), FIXTURE_NOWS.ready);
+
+  for (const selector of ['h1', '.hoso-hero-hollow']) {
+    const readClip = () =>
+      page.locator(selector).evaluate((el) => {
+        const value = getComputedStyle(el).clipPath;
+        if (!value.startsWith('inset(')) return { value, top: NaN, bottom: NaN };
+        const parts = value.slice(value.indexOf('(') + 1, value.lastIndexOf(')')).trim().split(/\s+/);
+        return { value, top: parseFloat(parts[0]), bottom: parseFloat(parts[2]) };
+      });
+    await expect
+      .poll(async () => {
+        const clip = await readClip();
+        return clip.top < 0 && clip.bottom < 0;
+      }, { timeout: 4000 })
+      .toBe(true);
+    const clip = await readClip();
+    expect(clip.top, `${selector} 顶部仍被裁切：${clip.value}`).toBeLessThan(0);
+    expect(clip.bottom, `${selector} 底部仍被裁切：${clip.value}`).toBeLessThan(0);
+  }
+});
+
+/**
+ * 首屏两栏同高 + 北京时间与上一行同行：
+ * 左栏主标题与空心英文缩小后，通过网格拉伸与底边对齐让左右两栏等高；
+ * “北京时间 UTC+8”不再掉到字段行第二行。
+ */
+test('[T08-TOP-BALANCE] 首屏两栏等高且字段行含北京时间单行', async ({ page }) => {
+  for (const width of [1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openShell(page, readyBody(), FIXTURE_NOWS.ready);
+
+    const boxes = await page.evaluate(() => {
+      const h = document.querySelector('.hoso-hero')!.getBoundingClientRect();
+      const b = document.querySelector('.hoso-board')!.getBoundingClientRect();
+      const facts = document.querySelector('.hoso-hero-facts')!;
+      const rows = new Set(
+        Array.from(facts.children).map((li) => Math.round(li.getBoundingClientRect().top)),
+      ).size;
+      return {
+        heroH: h.height,
+        boardH: b.height,
+        heroBottom: h.bottom,
+        boardBottom: b.bottom,
+        rows,
+      };
+    });
+
+    expect(Math.abs(boxes.heroH - boxes.boardH), `${width}px 两栏高度差`).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(boxes.heroBottom - boxes.boardBottom),
+      `${width}px 两栏底边差`,
+    ).toBeLessThanOrEqual(1);
+    expect(boxes.rows, `${width}px 字段行应单行（北京时间与上一行同行）`).toBe(1);
+    await expect(page.locator('.hoso-hero-facts')).toContainText('北京时间 UTC+8');
+  }
+});
