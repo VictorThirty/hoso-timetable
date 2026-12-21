@@ -205,6 +205,8 @@ test('[P14] 双主题与对比度', async ({ page, browser }) => {
   expect(await darkPage.evaluate(() => window.localStorage.getItem('hoso-theme'))).toBe('light');
   await expect(darkPage.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f4f4f2');
   await expect(darkPage.locator('header').getByRole('button', { name: '切换为深色主题' })).toBeVisible();
+  // 周列选中态颜色有 0.12s 过渡；主题切换后等过渡落定再取计算色，避免采到中间态。
+  await darkPage.waitForTimeout(220);
   await expectContrastTable(darkPage, 'light');
   // 主题切换直接换 token：不新增 >150ms 的扩散动画，html/body 自身也没有过渡
   const added = (await animations()).filter(
