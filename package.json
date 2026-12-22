@@ -19,6 +19,7 @@
     "start": "node server/index.js",
     "refresh": "node server/cli-refresh.js",
     "doctor": "node server/cli-doctor.js",
+    "descriptions:check": "node scripts/check-descriptions.mjs",
     "test": "node --test \"server/__tests__/*.test.js\"",
     "test:e2e": "npm run build && playwright test",
     "test:live": "node tests/live/live-smoke.mjs",

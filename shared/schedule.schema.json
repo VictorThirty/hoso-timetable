@@ -268,6 +268,19 @@
           "description": "清洗后纯文本：超过 2000 码点时截断为 2000 码点加 …（因此最多 2001 码点）",
           "maxLength": 2001
         },
+        "descriptionZh": {
+          "type": "string",
+          "maxLength": 2001,
+          "description": "中文简介；清洗规则同 description；无中文时为空串"
+        },
+        "descriptionSource": {
+          "type": ["string", "null"],
+          "enum": ["bangumi", "moegirl", "zhwiki", "official", "web", "self", null]
+        },
+        "descriptionSourceUrl": {
+          "type": ["string", "null"],
+          "pattern": "^https?://\\S+$"
+        },
         "airingAt": { "type": "integer", "minimum": 0 },
         "episode": { "type": ["integer", "null"], "minimum": 0 },
         "weekday": { "type": "integer", "minimum": 1, "maximum": 7 },
