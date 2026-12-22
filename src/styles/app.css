@@ -2951,6 +2951,79 @@ body {
   white-space: pre-line;
 }
 
+.hoso-dialog .detail-desc-note {
+  margin: 0.3rem 0 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--ef-ink-2);
+}
+
+.hoso-dialog .detail-desc-original {
+  margin-top: 0.55rem;
+  padding-top: 0.1rem;
+  border-top: 1px solid var(--ef-rule);
+}
+
+.hoso-dialog .detail-desc-original-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  list-style: none;
+  font-family: var(--ef-font-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ef-ink-2);
+  cursor: pointer;
+}
+
+.hoso-dialog .detail-desc-original-summary::-webkit-details-marker {
+  display: none;
+}
+
+.hoso-dialog .detail-desc-original-summary::before {
+  content: '+';
+  width: 1em;
+  font-family: var(--ef-font-ui);
+  font-weight: 700;
+}
+
+.hoso-dialog .detail-desc-original[open] .detail-desc-original-summary::before {
+  content: '−';
+}
+
+.hoso-dialog .detail-desc-original-summary:focus-visible,
+.hoso-dialog .detail-desc-source-link:focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: 2px;
+}
+
+.hoso-dialog .detail-desc-original-text {
+  margin: 0.15rem 0 0.35rem;
+  font-family: var(--ef-font-text);
+  font-size: 0.85rem;
+  line-height: 1.75;
+  color: var(--ef-ink-2);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.hoso-dialog .detail-desc-source {
+  margin: 0.5rem 0 0;
+  font-family: var(--ef-font-text);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  color: var(--ef-ink-2);
+}
+
+.hoso-dialog .detail-desc-source-link {
+  color: var(--ef-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .hoso-dialog .detail-actions {
   grid-area: actions;
   justify-content: flex-end;
