@@ -13,6 +13,8 @@
  * - 中文简介从 descriptionLibrary[mediaId] 合并：descriptionZh 走 cleanDescription；
  *   来源不在 DESCRIPTION_SOURCES 或中文为空时 descriptionSource/descriptionSourceUrl 为 null；
  *   self 不输出 sourceUrl；英文 description 始终保留。
+ * - 中文标题从 titleLibrary[mediaId] 合并：命中且 title 非空时直接覆盖展示标题 title 本身；
+ *   titleNative / titleRomaji / titleEnglish / aliases / titleFromBangumi 保持原值。
  */
 
 import { DESCRIPTION_SOURCES } from '../../shared/descriptions.js';
@@ -385,7 +387,7 @@ function countSeasonMedia(seasonMediaIds) {
   return ids.size;
 }
 
-function buildItem(row, media, mediaId, match, descriptionLibrary = {}) {
+function buildItem(row, media, mediaId, match, descriptionLibrary = {}, titleLibrary = {}) {
   const titleRaw = isPlainObject(media.title) ? media.title : {};
   const titleNative = typeof titleRaw.native === 'string' ? titleRaw.native : '';
   const titleRomaji = typeof titleRaw.romaji === 'string' ? titleRaw.romaji : '';
@@ -403,6 +405,14 @@ function buildItem(row, media, mediaId, match, descriptionLibrary = {}) {
     nonEmptyTrimmed(titleRaw.romaji) ??
     nonEmptyTrimmed(titleRaw.english) ??
     `未命名作品 #${mediaId}`;
+
+  // 中文标题库命中时仅覆盖展示标题 title；aliases 等其余字段仍按原标题计算，保持原值。
+  const rawTitleEntry = isPlainObject(titleLibrary) ? titleLibrary[String(mediaId)] : undefined;
+  const titleEntry = isPlainObject(rawTitleEntry) ? rawTitleEntry : null;
+  const finalTitle =
+    titleEntry && typeof titleEntry.title === 'string' && titleEntry.title.trim() !== ''
+      ? titleEntry.title.trim()
+      : title;
 
   const aliases = [];
   if (entry) {
@@ -459,7 +469,7 @@ function buildItem(row, media, mediaId, match, descriptionLibrary = {}) {
     airingId: row.id,
     mediaId,
     idMal,
-    title,
+    title: finalTitle,
     titleNative,
     titleRomaji,
     titleEnglish,
@@ -521,6 +531,7 @@ export function transformSchedule({
   requests,
   endpoint = 'https://graphql.anilist.co',
   descriptionLibrary = {},
+  titleLibrary = {},
 } = {}) {
   const rawList = Array.isArray(rawSchedules) ? rawSchedules : [];
   if (rawList.length === 0) {
@@ -598,6 +609,7 @@ export function transformSchedule({
       entry.mediaId,
       matchByMediaId.get(entry.mediaId),
       descriptionLibrary,
+      titleLibrary,
     ),
   );
 

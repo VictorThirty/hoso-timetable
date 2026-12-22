@@ -2,9 +2,9 @@
  * 运行时装配：把 logger、storage、providers、refresh manager、scheduler 与 Express app
  * 组合为可启动的运行时（尚未 listen，由 server/index.js 负责 init 与监听）。
  *
- * - buildFetchSchedule({anilist,bangumi,version,now,loadDescriptions})：周排期 → 当季作品 ID → bangumi 子预算
- *   min(20s, 父剩余) → transformSchedule；每次刷新都调用 loadDescriptions 重新读取中文简介库（失败/非对象
- *   回退空库，绝不致命）；bangumi 永不致命，任何 AniList 失败原样外抛。
+ * - buildFetchSchedule({anilist,bangumi,version,now,loadDescriptions,loadTitles})：周排期 → 当季作品 ID → bangumi
+ *   子预算 min(20s, 父剩余) → transformSchedule；每次刷新都调用 loadDescriptions / loadTitles 重新读取中文简介库
+ *   与中文标题库（失败/非对象回退空库，绝不致命）；bangumi 永不致命，任何 AniList 失败原样外抛。
  * - createRuntime(config,{fetchImpl,now,logger})：顺序 logger → storage → providers → manager
  *   → scheduler → app；serviceInfo 使用真实 pid/port/host/dataDir/version/startedAtMs。
  */
@@ -16,6 +16,7 @@ import { getWeekInfo } from '../shared/time.js';
 import { createApp } from './app.js';
 import { createLogger } from './logger.js';
 import { loadDescriptionEntries } from './lib/descriptions.js';
+import { loadTitleEntries } from './lib/titles.js';
 import { createRefreshBudget, createFetchJson } from './lib/fetch-json.js';
 import { createProxyDispatcher } from './lib/proxy.js';
 import { createStorage } from './lib/storage.js';
@@ -63,6 +64,7 @@ export function buildFetchSchedule({
   now = Date.now,
   endpoint = ANILIST_ENDPOINT,
   loadDescriptions = () => ({}),
+  loadTitles = () => ({}),
 } = {}) {
   if (!anilist || typeof anilist.fetchWeekSchedule !== 'function' || typeof anilist.fetchSeasonMediaIds !== 'function') {
     throw new TypeError('buildFetchSchedule 需要 anilist 提供者');
@@ -118,6 +120,15 @@ export function buildFetchSchedule({
       descriptionLibrary = {};
     }
 
+    // 3.6) 中文标题库：每次刷新重新读取；加载异常/返回非对象回退空库，绝不拖垮刷新
+    let titleLibrary = {};
+    try {
+      const loaded = typeof loadTitles === 'function' ? loadTitles() : null;
+      if (isPlainObject(loaded)) titleLibrary = loaded;
+    } catch {
+      titleLibrary = {};
+    }
+
     // 4) 转换为 schedule 文档
     const { doc } = transformSchedule({
       rawSchedules,
@@ -130,6 +141,7 @@ export function buildFetchSchedule({
       requests: weekRequests + seasonRequests,
       endpoint,
       descriptionLibrary,
+      titleLibrary,
     });
 
     const clockSkewMs =
@@ -177,6 +189,7 @@ export function createRuntime(config, { fetchImpl, now = Date.now, logger = null
     version: bangumiVersion,
     now: nowFn,
     loadDescriptions: loadDescriptionEntries,
+    loadTitles: loadTitleEntries,
   });
 
   // 4) refresh manager
