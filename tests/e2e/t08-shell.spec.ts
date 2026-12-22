@@ -269,6 +269,30 @@ test('[T08-SHELL] 1440 首屏四块、唯一 h1、七个日期按钮与下一部
   await expect(header).toHaveCSS('color', 'rgb(237, 237, 237)');
 });
 
+test('[T08-NAV-JUMP] 点本周放送后眉标紧贴命令栏下方露出', async ({ page }) => {
+  await openShell(page, readyBody(), FIXTURE_NOWS.ready);
+  const navLink = page.locator('header [aria-label="页面导航"] a');
+  await expect(navLink).toHaveCount(1);
+  await expect(navLink).toHaveAttribute('href', '#schedule');
+
+  await navLink.click();
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(0);
+
+  // 眉标应落在命令栏（约 60px）正下方，不再额外叠 76px 留白停在 152px
+  const eyebrowTop = await page
+    .locator('.hoso-sched-eyebrow')
+    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  expect(eyebrowTop).toBeGreaterThanOrEqual(60);
+  expect(eyebrowTop).toBeLessThanOrEqual(90);
+
+  // 截图中露出的内容：标题、说明、筛选行、表头与第一行都在视口内
+  for (const selector of ['#schedule-title', '.hoso-sched-sub', '.hoso-genre', '.sched-cols', '.sched-row']) {
+    const box = await page.locator(selector).first().boundingBox();
+    expect(box, `${selector} 应可见`).not.toBeNull();
+    expect(box!.y, `${selector} 顶部应在视口内`).toBeLessThan(900);
+  }
+});
+
 test('[T08-RAIL] 点周三后列选中态与 live 播报更新、今天标记仍在周六', async ({ page }) => {
   await openShell(page, readyBody(), FIXTURE_NOWS.ready);
 

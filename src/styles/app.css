@@ -28,6 +28,12 @@ body {
   scroll-margin-top: 76px;
 }
 
+/* 「本周放送」跳转：只保留 html 的 scroll-padding-top，让放送区眉标紧贴命令栏下方露出。
+   若叠加 :target 的 76px，眉标会停在 152px，上方多出一截七日轨。 */
+#schedule {
+  scroll-margin-top: 0;
+}
+
 @media (max-width: 720px) {
   :target,
   #schedule-title {
