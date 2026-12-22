@@ -61,6 +61,8 @@ npm run build:standalone  # 再把缓存镶进 番剧时间表.html
 
 详情弹窗优先显示中文简介，英文原文保留在 `description` 中并默认折叠在「查看英文原文」里；简介下方标注「简介来源：<名称>」，网页来源可点击在新窗口打开，自译标注「自译」。本地译库**未收录**的作品会回退显示英文原文并提示「暂无中文简介」；刷新时不接在线机翻、不抓外部中文源。
 
+非中文标题（日文假名或英文）由本地中文标题库按 AniList `mediaId` 直接覆盖条目的 `title` 字段，列表、详情和「下一部播出」均显示中文；原名保留在 `titleNative` / `titleRomaji` / `titleEnglish` 中，照常可被搜索。标题库**未收录**或条目非法时保持原标题，不影响刷新。
+
 简介库位于 `server/data/descriptions-zh.json`，按 AniList `mediaId` 字符串索引，格式如下：
 
 ```json
@@ -91,7 +93,36 @@ npm run descriptions:check
 
 新增或修正条目：在 `entries` 中按 `mediaId` 增改，保持 `version: 1`，不要删除已有条目；先用 `npm run descriptions:check` 拿到缺失列表，逐条按来源规则补齐后再跑一次确认 100% 覆盖。服务端每次刷新都会重新读取简介库，因此常驻服务无需重启即可生效；若服务未运行，先 `npm run service:stop && npm run service:start && npm run refresh`。
 
-刷新缓存后重建离线单文件（先确保 `HOSO_DATA_DIR` 未设置，避免离线 HTML 内嵌错误数据目录；Windows PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）：
+中文标题库位于 `server/data/titles-zh.json`，按 AniList `mediaId` 字符串索引，格式与简介库一致：
+
+```json
+{
+  "version": 1,
+  "entries": {
+    "160803": {
+      "title": "作品中文名",
+      "source": "self",
+      "sourceUrl": null
+    }
+  }
+}
+```
+
+- `title` 必须是非空纯文本，至少含一个汉字、不含日文假名，直接覆盖条目的 `title` 字段；原名仍保留在 `titleNative` / `titleRomaji` / `titleEnglish` 中，照常可被搜索。
+- `source` 取 `bangumi`、`moegirl`、`zhwiki`、`official`、`web`、`self` 之一；采用中文网页时须实际打开页面核对是同一部作品（标题、原名、年份、话数对应）且页面确实给出该中文名，填入真实 http(s) `sourceUrl`；`self`（按通行译名或英文名自译）时 `sourceUrl` 必须为 `null`，不编造。
+- 文件缺失、损坏、版本不符或单条非法都不会让刷新失败：非法条目被丢弃，对应作品保持原标题；**未收录**的作品一律维持原标题。每次刷新重新读取标题库，改库无需重启服务。
+
+覆盖率检查：
+
+```bash
+npm run titles:check
+```
+
+脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中 `title` 不含汉字且标题库未收录的 `mediaId`，输出「非中文标题覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 罗马字`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
+
+新增或修正条目：在 `entries` 中按 `mediaId` 增改，保持 `version: 1`，不要删除已有条目；先用 `npm run titles:check` 拿到缺失列表，逐条按来源规则补齐后再跑一次确认 100% 覆盖。改库后先用 `npm run refresh` 刷新缓存，再按下方命令重建 standalone（`npm run build:standalone`）。
+
+刷新缓存后重建离线单文件（改简介库或标题库后都需执行；先确保 `HOSO_DATA_DIR` 未设置，避免离线 HTML 内嵌错误数据目录；Windows PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）：
 
 ```bash
 unset HOSO_DATA_DIR
@@ -101,7 +132,7 @@ CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
 
 注意 `npm test` 会因既有缺陷覆盖 `番剧时间表.html`，所以测试之后必须再次执行 `npm run build:standalone`。
 
-每季自动补译由 WorkBuddy 定时任务「每季新番中文简介补译」承担（每周一 09:00 触发，状态 ACTIVE）：先取北京时间月份，只有 **1、4、7、10 月**才运行 `npm run descriptions:check` 补齐当季新番缺失条目并完成刷新与 standalone 重建；其余月份直接结束，不写任何文件、不运行命令。
+每季自动补译由 WorkBuddy 定时任务「每季新番中文简介补译」承担（每周一 09:00 触发，状态 ACTIVE）：先取北京时间月份，只有 **1、4、7、10 月**才运行 `npm run descriptions:check` 与 `npm run titles:check`，分别补齐当季新番缺失的中文简介与中文标题，并完成验收、刷新缓存与 standalone 重建；其余月份直接结束，不写任何文件、不运行命令。
 
 ## 数据目录与重置
 
