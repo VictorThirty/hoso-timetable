@@ -892,3 +892,57 @@ test('[T09-SEARCH-FOCUS] 搜索框聚焦不叠内部轮廓，只保留外层底�
   expect(styles.boxShadow).toContain('inset');
   expect(styles.boxShadow).toContain('-1px');
 });
+
+/**
+ * 标题中文化（titles-zh）：覆盖 title 后列表/详情显示中文，原名仍可搜索。
+ * 用夹具中真实 item（810001）的原名/罗马字/英文名，只把 title 改为中文，断言随实际值派生。
+ */
+test('[T09-TITLE-ZH] 标题中文化后显示中文且原名仍可搜索', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+
+  const body = readyBody();
+  const satItems = sortItems(body.items).filter((item) => item.weekday === 6);
+  const target = satItems[0];
+  expect(target.mediaId).toBe(810001);
+  expect(target.titleNative).not.toBe('');
+  expect(target.titleRomaji).not.toBe('');
+  expect(target.titleEnglish).not.toBe('');
+  const originalNative = target.titleNative;
+  const originalRomaji = target.titleRomaji;
+  const originalEnglish = target.titleEnglish!;
+  const chineseTitle = '中文标题甲';
+  target.title = chineseTitle;
+
+  await openWith(page, body, FIXTURE_NOWS.ready);
+
+  const rows = rowsLocator(page);
+  await expect(rows.first().locator('.sched-title')).toHaveText(chineseTitle);
+  await expect(rows.first().locator('.sched-native')).toHaveText(originalNative);
+
+  // 详情标题同样显示中文
+  await rows.first().click();
+  const dialog = page.locator('dialog.detail-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#detail-title')).toHaveText(chineseTitle);
+  await expect(dialog.locator('.detail-native')).toHaveText(originalNative);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // 日文原名、罗马字、英文名依次搜索，均能命中这条中文标题行
+  const input = page.locator('input[type="search"]');
+  for (const query of [originalNative, originalRomaji, originalEnglish]) {
+    const expected = filterSearch(sortItems(body.items), query);
+    expect(expected.some((item) => item.title === chineseTitle)).toBe(true);
+    await input.fill(query);
+    await page.waitForTimeout(200);
+    await expect(page.locator('#schedule-title')).toHaveText('搜索结果');
+    await expect(rows).toHaveCount(expected.length);
+    const titles = await rows.locator('.sched-title').allTextContents();
+    expect(titles).toContain(chineseTitle);
+  }
+
+  expect(consoleErrors).toEqual([]);
+});
