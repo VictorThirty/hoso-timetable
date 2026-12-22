@@ -10,8 +10,12 @@
  * - titleNative 只取 media.title.native || ''；展示名 title 才走
  *   bangumi zh-Hans[0] → native → romaji → english → `未命名作品 #<mediaId>`。
  * - 所有 URL 走白名单：外部站点仅 http/https（拒绝凭据）；封面仅 https 且主机为 *.anilist.co。
+ * - 中文简介从 descriptionLibrary[mediaId] 合并：descriptionZh 走 cleanDescription；
+ *   来源不在 DESCRIPTION_SOURCES 或中文为空时 descriptionSource/descriptionSourceUrl 为 null；
+ *   self 不输出 sourceUrl；英文 description 始终保留。
  */
 
+import { DESCRIPTION_SOURCES } from '../../shared/descriptions.js';
 import {
   AUTO_REFRESH_TIME,
   BEIJING_TZ,
@@ -45,6 +49,7 @@ const GENRE_LOOKUP_LOWER = new Map(
 );
 
 const PREMIERE_SEASONS = new Set(['WINTER', 'SPRING', 'SUMMER', 'FALL']);
+const DESCRIPTION_SOURCE_SET = new Set(DESCRIPTION_SOURCES);
 const MAX_DESCRIPTION_CODE_POINTS = 2000;
 const MAX_ALIASES = 20;
 const MAX_SEASON_ITEMS = 2;
@@ -380,7 +385,7 @@ function countSeasonMedia(seasonMediaIds) {
   return ids.size;
 }
 
-function buildItem(row, media, mediaId, match) {
+function buildItem(row, media, mediaId, match, descriptionLibrary = {}) {
   const titleRaw = isPlainObject(media.title) ? media.title : {};
   const titleNative = typeof titleRaw.native === 'string' ? titleRaw.native : '';
   const titleRomaji = typeof titleRaw.romaji === 'string' ? titleRaw.romaji : '';
@@ -433,6 +438,23 @@ function buildItem(row, media, mediaId, match) {
   const airingAt = row.airingAt;
   const slot = secondsToBeijingSlot(airingAt);
 
+  // 中文简介：按 mediaId 查本地简介库；清洗规则同英文 description。
+  const rawDescriptionEntry = isPlainObject(descriptionLibrary)
+    ? descriptionLibrary[String(mediaId)]
+    : undefined;
+  const descriptionEntry = isPlainObject(rawDescriptionEntry) ? rawDescriptionEntry : null;
+  const descriptionZh = descriptionEntry ? cleanDescription(descriptionEntry.zh) : '';
+  const descriptionSource =
+    descriptionZh !== '' &&
+    typeof descriptionEntry.source === 'string' &&
+    DESCRIPTION_SOURCE_SET.has(descriptionEntry.source)
+      ? descriptionEntry.source
+      : null;
+  const descriptionSourceUrl =
+    descriptionSource !== null && descriptionSource !== 'self'
+      ? sanitizeExternalUrl(descriptionEntry.sourceUrl)
+      : null;
+
   return {
     airingId: row.id,
     mediaId,
@@ -459,6 +481,9 @@ function buildItem(row, media, mediaId, match) {
     startDate: buildStartDate(media.startDate),
     studios: normalizeStudios(media.studios),
     description: cleanDescription(media.description),
+    descriptionZh,
+    descriptionSource,
+    descriptionSourceUrl,
     airingAt,
     episode: normalizeEpisode(row.episode),
     weekday: slot.weekday,
@@ -495,6 +520,7 @@ export function transformSchedule({
   fetchedAt,
   requests,
   endpoint = 'https://graphql.anilist.co',
+  descriptionLibrary = {},
 } = {}) {
   const rawList = Array.isArray(rawSchedules) ? rawSchedules : [];
   if (rawList.length === 0) {
@@ -566,7 +592,13 @@ export function transformSchedule({
   const stats = { idHits, titleHits, unmatched, matchedBy };
 
   const items = kept.map((entry) =>
-    buildItem(entry.row, entry.media, entry.mediaId, matchByMediaId.get(entry.mediaId)),
+    buildItem(
+      entry.row,
+      entry.media,
+      entry.mediaId,
+      matchByMediaId.get(entry.mediaId),
+      descriptionLibrary,
+    ),
   );
 
   const dayCounts = [0, 0, 0, 0, 0, 0, 0];

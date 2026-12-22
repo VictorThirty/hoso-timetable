@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnimationEvent, KeyboardEvent, MouseEvent, ReactNode, SyntheticEvent } from 'react';
 
+import { descriptionSourceLabel } from '../../shared/descriptions.js';
 import {
   buildDetailLinks,
   formatDateDot,
@@ -34,6 +35,18 @@ function prefersReducedMotion(): boolean {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+}
+
+/** 仅接受带明确主机的 http(s) URL；无主机（如 https:///path）或非法 URL 一律拒绝。 */
+function safeSourceUrl(raw: string): string | null {
+  if (!/^https?:\/\/[^\s/]\S*$/i.test(raw)) return null;
+  try {
+    const parsed = new URL(raw);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) return null;
+    return raw;
+  } catch {
+    return null;
+  }
 }
 
 interface DetailField {
@@ -163,7 +176,14 @@ export function DetailDialog({ item, weekDays, nowMs, onRequestClose }: DetailDi
   const startDateText = formatDateDot(item.startDate) || '未标注';
   const genreText = item.genres.length > 0 ? item.genres.join(' / ') : '未标注';
   const studioText = item.studios.length > 0 ? item.studios.join(' / ') : '未标注';
-  const descriptionText = item.description && item.description.trim() !== '' ? item.description.trim() : '暂无简介。';
+  const descriptionZh = typeof item.descriptionZh === 'string' ? item.descriptionZh.trim() : '';
+  const descriptionEn = typeof item.description === 'string' ? item.description.trim() : '';
+  const descriptionText = descriptionZh || descriptionEn || '暂无简介。';
+  const hasEnglishOriginal = descriptionZh !== '' && descriptionEn !== '';
+  const showMissingZh = descriptionZh === '' && descriptionEn !== '';
+  const sourceLabel = descriptionZh ? descriptionSourceLabel(item.descriptionSource) : '';
+  const sourceUrlRaw = typeof item.descriptionSourceUrl === 'string' ? item.descriptionSourceUrl.trim() : '';
+  const sourceUrl = safeSourceUrl(sourceUrlRaw);
   const aliases = Array.isArray(item.aliases) ? item.aliases.filter((alias) => alias.trim() !== '') : [];
 
   const fields: DetailField[] = [
@@ -265,7 +285,33 @@ export function DetailDialog({ item, weekDays, nowMs, onRequestClose }: DetailDi
 
           <div className="detail-desc">
             <p className="detail-inline-label">简介</p>
+            {showMissingZh ? <p className="detail-desc-note">暂无中文简介</p> : null}
             <p className="detail-desc-text">{descriptionText}</p>
+            {hasEnglishOriginal ? (
+              <details className="detail-desc-original">
+                <summary className="detail-desc-original-summary">查看英文原文</summary>
+                <p className="detail-desc-original-text" lang="en">
+                  {descriptionEn}
+                </p>
+              </details>
+            ) : null}
+            {descriptionZh && sourceLabel ? (
+              <p className="detail-desc-source">
+                简介来源：
+                {sourceUrl ? (
+                  <a
+                    className="detail-desc-source-link"
+                    href={sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {sourceLabel}
+                  </a>
+                ) : (
+                  sourceLabel
+                )}
+              </p>
+            ) : null}
           </div>
 
           <div className="ef-actions detail-actions">

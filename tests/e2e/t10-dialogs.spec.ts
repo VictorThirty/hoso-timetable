@@ -35,6 +35,7 @@ const makeRuntimeBody = makeRuntimeBodyRaw as (
  * - [T10-RM] prefers-reduced-motion：未知进度静态 24 格（前 6 格黄）+ 文案，无循环动画；toast 无过渡
  * - [T10-FIX-BUSY] 冻结 meta.refreshing:true 的 200 快照不产生永久忙碌态；忙碌只由客户端 working 驱动
  * - [T10-FIX-ROLLOVER-REFRESH] 跨周等待期间手动更新返回旧周：冻结 UI 不变，仍按成功收尾且轮询继续
+ * - [T10-DESC-ZH] 中文简介优先、英文折叠、来源标注与缺失回退
  */
 
 test.describe.configure({ timeout: 180_000 });
@@ -1170,4 +1171,168 @@ test('[T10-FIX-ROLLOVER-REFRESH] 跨周等待期间手动更新返回旧周：�
   await expect(page.locator('#schedule-title')).toHaveText('周日更新');
   await expect(rows(page)).toHaveCount(9);
   await expect(page.locator('.hoso-board')).toContainText('2026.12.20');
+});
+
+test('[T10-DESC-ZH] 中文简介优先、英文折叠、来源标注与缺失回退', async ({ page }) => {
+  const body = readyBody();
+  const satItems = body.items
+    .filter((item) => item.weekday === 6)
+    .sort((a, b) => a.airingAt - b.airingAt);
+  expect(satItems).toHaveLength(12);
+
+  // 行 A：有中文 + Bangumi 来源；保留夹具原 description（占位文案不影响断言）
+  const rowA = satItems[1];
+  const englishA = rowA.description;
+  expect(englishA.trim()).not.toBe('');
+  rowA.descriptionZh = '中文剧情简介甲。';
+  rowA.descriptionSource = 'bangumi';
+  rowA.descriptionSourceUrl = 'https://bgm.tv/subject/12345';
+
+  // 行 B：中文 + 自译（无来源链接）
+  const rowB = satItems[2];
+  rowB.descriptionZh = '中文剧情简介乙。';
+  rowB.descriptionSource = 'self';
+  rowB.descriptionSourceUrl = null;
+
+  // 行 C：只有英文
+  const rowC = satItems[3];
+  rowC.descriptionZh = '';
+  rowC.descriptionSource = null;
+  rowC.descriptionSourceUrl = null;
+  rowC.description = 'English synopsis only.';
+
+  // 行 D：中文与英文皆空
+  const rowD = satItems[4];
+  rowD.descriptionZh = '';
+  rowD.descriptionSource = null;
+  rowD.descriptionSourceUrl = null;
+  rowD.description = '';
+
+  await openFixed(page, FIXTURE_NOWS.ready, body);
+  const listRows = rows(page);
+  await expect(listRows).toHaveCount(12);
+  const dialog = page.locator('dialog.detail-dialog');
+  const descText = () => dialog.locator('.detail-desc > .detail-desc-text');
+  const openRow = async (index: number) => {
+    await listRows.nth(index).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute('open', '');
+  };
+  const closeDialog = async () => {
+    await dialog.locator('.detail-actions').getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+
+  // 行 A：中文简介优先、英文默认折叠、来源可点
+  await openRow(1);
+  await expect(descText()).toHaveText('中文剧情简介甲。');
+  await expect(dialog.locator('.detail-desc-note')).toHaveCount(0);
+
+  const detailsA = dialog.locator('details.detail-desc-original');
+  await expect(detailsA).toHaveCount(1);
+  await expect(detailsA).not.toHaveAttribute('open', '');
+  const summaryA = detailsA.locator('summary.detail-desc-original-summary');
+  await expect(summaryA).toHaveText('查看英文原文');
+  const originalTextA = detailsA.locator('p.detail-desc-original-text');
+  await expect(originalTextA).toHaveAttribute('lang', 'en');
+  await expect(originalTextA).toHaveText(englishA.trim());
+
+  // 键盘可达 summary：焦点圈 2px 可见，触控高度 ≥44
+  await expect(dialog.locator('.detail-close')).toBeFocused();
+  for (let i = 0; i < 6 && !(await summaryA.evaluate((el) => el === document.activeElement)); i += 1) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(summaryA).toBeFocused();
+  const summaryFocus = await summaryA.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth };
+  });
+  expect(summaryFocus.outlineStyle).not.toBe('none');
+  expect(summaryFocus.outlineWidth).toBe('2px');
+  const summaryBox = await summaryA.boundingBox();
+  expect(summaryBox).not.toBeNull();
+  expect(summaryBox!.height).toBeGreaterThanOrEqual(44);
+
+  // 点击展开英文原文；375 宽下不横向溢出、面板不越出视口
+  await summaryA.click();
+  await expect(detailsA).toHaveAttribute('open', '');
+  await expect(originalTextA).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  const narrow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(narrow.scrollWidth).toBeLessThanOrEqual(narrow.clientWidth);
+  const panelBox = await dialog.locator('.detail-panel').boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(panelBox!.x).toBeGreaterThanOrEqual(-0.5);
+  expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(375 + 0.5);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Enter 收起英文原文
+  await summaryA.focus();
+  await page.keyboard.press('Enter');
+  await expect(detailsA).not.toHaveAttribute('open', '');
+  await expect(originalTextA).toBeHidden();
+
+  const sourceA = dialog.locator('.detail-desc-source');
+  await expect(sourceA).toHaveCount(1);
+  await expect(sourceA).toHaveText('简介来源：Bangumi');
+  const sourceLinkA = sourceA.locator('a.detail-desc-source-link');
+  await expect(sourceLinkA).toHaveCount(1);
+  await expect(sourceLinkA).toHaveAttribute('href', 'https://bgm.tv/subject/12345');
+  await expect(sourceLinkA).toHaveAttribute('target', '_blank');
+  await expect(sourceLinkA).toHaveAttribute('rel', 'noopener noreferrer');
+  const sourceLinkBoxA = await sourceLinkA.boundingBox();
+  expect(sourceLinkBoxA).not.toBeNull();
+  expect(sourceLinkBoxA!.height).toBeGreaterThanOrEqual(44);
+  await closeDialog();
+
+  // 行 B：自译来源只显示文字，不渲染链接
+  await openRow(2);
+  await expect(descText()).toHaveText('中文剧情简介乙。');
+  await expect(dialog.locator('.detail-desc-note')).toHaveCount(0);
+  const sourceB = dialog.locator('.detail-desc-source');
+  await expect(sourceB).toHaveText('简介来源：自译');
+  await expect(sourceB.locator('a')).toHaveCount(0);
+  await closeDialog();
+
+  // 行 C：只有英文 → 英文回退 + 暂无中文简介，无折叠无来源
+  await openRow(3);
+  await expect(descText()).toHaveText('English synopsis only.');
+  await expect(dialog.locator('.detail-desc-note')).toHaveText('暂无中文简介');
+  await expect(dialog.locator('details.detail-desc-original')).toHaveCount(0);
+  await expect(dialog.locator('.detail-desc-source')).toHaveCount(0);
+  await closeDialog();
+
+  // 行 D：中英文皆空 → 仅占位文案
+  await openRow(4);
+  await expect(descText()).toHaveText('暂无简介。');
+  await expect(dialog.locator('.detail-desc-note')).toHaveCount(0);
+  await expect(dialog.locator('details.detail-desc-original')).toHaveCount(0);
+  await expect(dialog.locator('.detail-desc-source')).toHaveCount(0);
+  await closeDialog();
+
+  // 非法来源链接：只保留来源文字，不渲染可点击链接
+  rowA.descriptionSourceUrl = 'javascript:alert(1)';
+  await openFixed(page, FIXTURE_NOWS.ready, body);
+  await expect(listRows).toHaveCount(12);
+  await openRow(1);
+  await expect(descText()).toHaveText('中文剧情简介甲。');
+  await expect(dialog.locator('details.detail-desc-original')).toHaveCount(1);
+  const sourceInvalid = dialog.locator('.detail-desc-source');
+  await expect(sourceInvalid).toHaveText('简介来源：Bangumi');
+  await expect(sourceInvalid.locator('a')).toHaveCount(0);
+  await closeDialog();
+
+  // 无主机 URL（https:///path）：只保留来源文字，不渲染可点击链接
+  rowA.descriptionSourceUrl = 'https:///path';
+  await openFixed(page, FIXTURE_NOWS.ready, body);
+  await expect(listRows).toHaveCount(12);
+  await openRow(1);
+  await expect(descText()).toHaveText('中文剧情简介甲。');
+  const sourceNoHost = dialog.locator('.detail-desc-source');
+  await expect(sourceNoHost).toHaveText('简介来源：Bangumi');
+  await expect(sourceNoHost.locator('a')).toHaveCount(0);
+  await closeDialog();
 });

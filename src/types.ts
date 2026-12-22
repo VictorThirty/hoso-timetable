@@ -3,6 +3,7 @@
  * 时间一律为 UTC ISO 字符串或 Unix 秒；展示层用 shared/time.js 与 shared/format.js 转成北京时间。
  */
 
+import type { DescriptionSource } from '../shared/descriptions.js';
 import type { SeasonName, Weekday, WeekDay, WeekdayEn, WeekdayZh } from '../shared/time.js';
 
 export type { SeasonName, Weekday, WeekDay, WeekdayEn, WeekdayZh };
@@ -78,6 +79,12 @@ export interface ScheduleItem {
   startDate: string | null;
   studios: string[];
   description: string;
+  /** 中文简介（本地简介库合并；未收录时为空串） */
+  descriptionZh?: string;
+  /** 中文简介来源；无中文时为 null */
+  descriptionSource?: DescriptionSource | null;
+  /** 网页来源链接；自译或无效时为 null */
+  descriptionSourceUrl?: string | null;
   /** 本周场次开播时刻（Unix 秒） */
   airingAt: number;
   episode: number | null;

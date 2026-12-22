@@ -1,0 +1,163 @@
+/**
+ * 本地中文简介库（server/data/descriptions-zh.json）的解析、加载与覆盖率辅助。
+ *
+ * - parseDescriptionLibrary(raw)：校验 { version: 1, entries: { [mediaId]: { title, zh, source, sourceUrl } } }；
+ *   非法条目跳过并记录含 mediaId 与原因的 errors。
+ *   - mediaId 键必须匹配 /^\d+$/；title 非空；zh 非空、含汉字且不得含日文假名（防日文原文）；
+ *   - source 必须在 DESCRIPTION_SOURCES 中；
+ *   - source === 'self' 时 sourceUrl 必须为 null/缺省并归一为 null；其余来源必须为合法 http(s) URL。
+ * - loadDescriptionEntries(filePath)：每次调用重新读盘，永不抛错；文件缺失/损坏/版本不符返回 {}，
+ *   部分非法条目被丢弃、合法条目照常返回。
+ * - collectMissingDescriptions(doc, entries)：按 mediaId 去重、升序，返回未收录或 zh 为空的作品。
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { DESCRIPTION_SOURCES } from '../../shared/descriptions.js';
+
+export const DESCRIPTION_LIBRARY_PATH = fileURLToPath(
+  new URL('../data/descriptions-zh.json', import.meta.url),
+);
+
+const MEDIA_ID_RE = /^\d+$/;
+const CJK_RE = /[\u4e00-\u9fff]/u;
+const KANA_RE = /[\u3040-\u30ff]/u;
+const HTTP_URL_RE = /^https?:\/\/[^\s/]\S+$/;
+
+const SOURCE_SET = new Set(DESCRIPTION_SOURCES);
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isValidHttpUrl(value) {
+  if (typeof value !== 'string' || !HTTP_URL_RE.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 解析并校验简介库原始 JSON 对象。
+ * @returns {{ entries: Record<string, { title: string; zh: string; source: string; sourceUrl: string | null }>, errors: string[] }}
+ */
+export function parseDescriptionLibrary(raw) {
+  const errors = [];
+  if (!isPlainObject(raw)) {
+    return { entries: {}, errors: ['简介库必须是 JSON 对象'] };
+  }
+  if (raw.version !== 1) {
+    errors.push(`version 必须为 1（实际：${JSON.stringify(raw.version)}）`);
+  }
+  if (!isPlainObject(raw.entries)) {
+    errors.push('entries 必须是对象');
+  }
+  if (errors.length > 0) return { entries: {}, errors };
+
+  const entries = {};
+  for (const [mediaId, value] of Object.entries(raw.entries)) {
+    const reasons = [];
+    if (!MEDIA_ID_RE.test(mediaId)) {
+      reasons.push('mediaId 必须为纯数字字符串');
+    }
+    if (!isPlainObject(value)) {
+      reasons.push('条目必须是对象');
+      errors.push(`${mediaId}: ${reasons.join('；')}`);
+      continue;
+    }
+
+    const title = typeof value.title === 'string' ? value.title.trim() : '';
+    if (!title) reasons.push('title 不能为空字符串');
+
+    let zh = '';
+    if (typeof value.zh !== 'string' || value.zh.trim() === '') {
+      reasons.push('zh 不能为空');
+    } else {
+      zh = value.zh.trim();
+      if (!CJK_RE.test(zh)) {
+        reasons.push('zh 必须包含中文');
+      } else if (KANA_RE.test(zh)) {
+        reasons.push('zh 不得包含日文假名');
+      }
+    }
+
+    const source = value.source;
+    const sourceValid = typeof source === 'string' && SOURCE_SET.has(source);
+    if (!sourceValid) {
+      reasons.push(`source 必须是 ${DESCRIPTION_SOURCES.join('/')} 之一`);
+    }
+
+    let sourceUrl = null;
+    if (sourceValid && source === 'self') {
+      if (value.sourceUrl !== undefined && value.sourceUrl !== null) {
+        reasons.push('source 为 self 时 sourceUrl 必须为 null');
+      } else {
+        sourceUrl = null;
+      }
+    } else if (sourceValid) {
+      if (isValidHttpUrl(value.sourceUrl)) {
+        sourceUrl = value.sourceUrl;
+      } else {
+        reasons.push('sourceUrl 必须是合法的 http(s) URL');
+      }
+    } else if (value.sourceUrl !== undefined && value.sourceUrl !== null && !isValidHttpUrl(value.sourceUrl)) {
+      // source 本身非法时顺带校验 URL，便于一次暴露全部问题
+      reasons.push('sourceUrl 必须是合法的 http(s) URL');
+    }
+
+    if (reasons.length > 0) {
+      errors.push(`${mediaId}: ${reasons.join('；')}`);
+      continue;
+    }
+    entries[mediaId] = { title, zh, source, sourceUrl };
+  }
+
+  return { entries, errors };
+}
+
+/**
+ * 读取简介库文件并返回合法条目映射；任何异常（缺失、权限、坏 JSON、版本不符）都返回 {}。
+ * 每次调用都会重新读盘，便于刷新时感知简介库更新。
+ */
+export function loadDescriptionEntries(filePath = DESCRIPTION_LIBRARY_PATH) {
+  try {
+    const text = readFileSync(filePath, 'utf8');
+    const raw = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const { entries } = parseDescriptionLibrary(raw);
+    return entries;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 收集当前排期中缺少中文简介的作品：mediaId 未收录在 entries，或对应条目 zh 为空。
+ * 按 mediaId 升序、去重；title / titleNative / description（英文原文）原样带出供翻译参考。
+ */
+export function collectMissingDescriptions(doc, entries) {
+  const items = isPlainObject(doc) && Array.isArray(doc.items) ? doc.items : [];
+  const library = isPlainObject(entries) ? entries : {};
+  const seen = new Set();
+  const missing = [];
+  for (const item of items) {
+    if (!isPlainObject(item) || !Number.isInteger(item.mediaId) || item.mediaId <= 0) continue;
+    const mediaId = item.mediaId;
+    if (seen.has(mediaId)) continue;
+    seen.add(mediaId);
+    const entry = library[String(mediaId)];
+    const hasZh = isPlainObject(entry) && typeof entry.zh === 'string' && entry.zh.trim() !== '';
+    if (hasZh) continue;
+    missing.push({
+      mediaId,
+      title: typeof item.title === 'string' ? item.title : '',
+      titleNative: typeof item.titleNative === 'string' ? item.titleNative : '',
+      description: typeof item.description === 'string' ? item.description : '',
+    });
+  }
+  missing.sort((a, b) => a.mediaId - b.mediaId);
+  return missing;
+}

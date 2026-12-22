@@ -2,8 +2,9 @@
  * 运行时装配：把 logger、storage、providers、refresh manager、scheduler 与 Express app
  * 组合为可启动的运行时（尚未 listen，由 server/index.js 负责 init 与监听）。
  *
- * - buildFetchSchedule({anilist,bangumi,version,now})：周排期 → 当季作品 ID → bangumi 子预算
- *   min(20s, 父剩余) → transformSchedule；bangumi 永不致命，任何 AniList 失败原样外抛。
+ * - buildFetchSchedule({anilist,bangumi,version,now,loadDescriptions})：周排期 → 当季作品 ID → bangumi 子预算
+ *   min(20s, 父剩余) → transformSchedule；每次刷新都调用 loadDescriptions 重新读取中文简介库（失败/非对象
+ *   回退空库，绝不致命）；bangumi 永不致命，任何 AniList 失败原样外抛。
  * - createRuntime(config,{fetchImpl,now,logger})：顺序 logger → storage → providers → manager
  *   → scheduler → app；serviceInfo 使用真实 pid/port/host/dataDir/version/startedAtMs。
  */
@@ -14,6 +15,7 @@ import path from 'node:path';
 import { getWeekInfo } from '../shared/time.js';
 import { createApp } from './app.js';
 import { createLogger } from './logger.js';
+import { loadDescriptionEntries } from './lib/descriptions.js';
 import { createRefreshBudget, createFetchJson } from './lib/fetch-json.js';
 import { createProxyDispatcher } from './lib/proxy.js';
 import { createStorage } from './lib/storage.js';
@@ -37,6 +39,10 @@ function readAppVersion() {
 
 export const APP_VERSION = readAppVersion();
 
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function defaultBangumiMeta(version) {
   return {
     mode: 'none',
@@ -50,7 +56,14 @@ function defaultBangumiMeta(version) {
  * 创建刷新回调：组装 AniList 周排期 + 当季 ID + bangumi-data（可降级）并转换为 schedule 文档。
  * @returns {(args:{week?:object, nowMs?:number, budget?:object, runId?:string}) => Promise<{doc:object, clockSkewMs:number|null}>}
  */
-export function buildFetchSchedule({ anilist, bangumi, version = null, now = Date.now, endpoint = ANILIST_ENDPOINT } = {}) {
+export function buildFetchSchedule({
+  anilist,
+  bangumi,
+  version = null,
+  now = Date.now,
+  endpoint = ANILIST_ENDPOINT,
+  loadDescriptions = () => ({}),
+} = {}) {
   if (!anilist || typeof anilist.fetchWeekSchedule !== 'function' || typeof anilist.fetchSeasonMediaIds !== 'function') {
     throw new TypeError('buildFetchSchedule 需要 anilist 提供者');
   }
@@ -96,6 +109,15 @@ export function buildFetchSchedule({ anilist, bangumi, version = null, now = Dat
         : defaultBangumiMeta(version);
     const bangumiIndex = buildBangumiIndex(payload);
 
+    // 3.5) 中文简介库：每次刷新重新读取；加载异常/返回非对象回退空库，绝不拖垮刷新
+    let descriptionLibrary = {};
+    try {
+      const loaded = typeof loadDescriptions === 'function' ? loadDescriptions() : null;
+      if (isPlainObject(loaded)) descriptionLibrary = loaded;
+    } catch {
+      descriptionLibrary = {};
+    }
+
     // 4) 转换为 schedule 文档
     const { doc } = transformSchedule({
       rawSchedules,
@@ -107,6 +129,7 @@ export function buildFetchSchedule({ anilist, bangumi, version = null, now = Dat
       fetchedAt: new Date(nowValue).toISOString(),
       requests: weekRequests + seasonRequests,
       endpoint,
+      descriptionLibrary,
     });
 
     const clockSkewMs =
@@ -148,7 +171,13 @@ export function createRuntime(config, { fetchImpl, now = Date.now, logger = null
     version: bangumiVersion,
     now: nowFn,
   });
-  const fetchSchedule = buildFetchSchedule({ anilist, bangumi, version: bangumiVersion, now: nowFn });
+  const fetchSchedule = buildFetchSchedule({
+    anilist,
+    bangumi,
+    version: bangumiVersion,
+    now: nowFn,
+    loadDescriptions: loadDescriptionEntries,
+  });
 
   // 4) refresh manager
   const manager = createRefreshManager({
