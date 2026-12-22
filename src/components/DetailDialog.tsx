@@ -37,6 +37,18 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/** 仅接受带明确主机的 http(s) URL；无主机（如 https:///path）或非法 URL 一律拒绝。 */
+function safeSourceUrl(raw: string): string | null {
+  if (!/^https?:\/\/[^\s/]\S*$/i.test(raw)) return null;
+  try {
+    const parsed = new URL(raw);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
 interface DetailField {
   label: string;
   value: ReactNode;
@@ -171,7 +183,7 @@ export function DetailDialog({ item, weekDays, nowMs, onRequestClose }: DetailDi
   const showMissingZh = descriptionZh === '' && descriptionEn !== '';
   const sourceLabel = descriptionZh ? descriptionSourceLabel(item.descriptionSource) : '';
   const sourceUrlRaw = typeof item.descriptionSourceUrl === 'string' ? item.descriptionSourceUrl.trim() : '';
-  const sourceUrl = /^https?:\/\/\S+$/i.test(sourceUrlRaw) ? sourceUrlRaw : null;
+  const sourceUrl = safeSourceUrl(sourceUrlRaw);
   const aliases = Array.isArray(item.aliases) ? item.aliases.filter((alias) => alias.trim() !== '') : [];
 
   const fields: DetailField[] = [

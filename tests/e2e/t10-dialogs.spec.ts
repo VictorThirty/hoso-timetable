@@ -1283,6 +1283,9 @@ test('[T10-DESC-ZH] 中文简介优先、英文折叠、来源标注与缺失回
   await expect(sourceLinkA).toHaveAttribute('href', 'https://bgm.tv/subject/12345');
   await expect(sourceLinkA).toHaveAttribute('target', '_blank');
   await expect(sourceLinkA).toHaveAttribute('rel', 'noopener noreferrer');
+  const sourceLinkBoxA = await sourceLinkA.boundingBox();
+  expect(sourceLinkBoxA).not.toBeNull();
+  expect(sourceLinkBoxA!.height).toBeGreaterThanOrEqual(44);
   await closeDialog();
 
   // 行 B：自译来源只显示文字，不渲染链接
@@ -1320,5 +1323,16 @@ test('[T10-DESC-ZH] 中文简介优先、英文折叠、来源标注与缺失回
   const sourceInvalid = dialog.locator('.detail-desc-source');
   await expect(sourceInvalid).toHaveText('简介来源：Bangumi');
   await expect(sourceInvalid.locator('a')).toHaveCount(0);
+  await closeDialog();
+
+  // 无主机 URL（https:///path）：只保留来源文字，不渲染可点击链接
+  rowA.descriptionSourceUrl = 'https:///path';
+  await openFixed(page, FIXTURE_NOWS.ready, body);
+  await expect(listRows).toHaveCount(12);
+  await openRow(1);
+  await expect(descText()).toHaveText('中文剧情简介甲。');
+  const sourceNoHost = dialog.locator('.detail-desc-source');
+  await expect(sourceNoHost).toHaveText('简介来源：Bangumi');
+  await expect(sourceNoHost.locator('a')).toHaveCount(0);
   await closeDialog();
 });
