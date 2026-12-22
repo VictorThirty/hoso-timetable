@@ -23,7 +23,7 @@ export const DESCRIPTION_LIBRARY_PATH = fileURLToPath(
 const MEDIA_ID_RE = /^\d+$/;
 const CJK_RE = /[\u4e00-\u9fff]/u;
 const KANA_RE = /[\u3040-\u30ff]/u;
-const HTTP_URL_RE = /^https?:\/\/\S+$/;
+const HTTP_URL_RE = /^https?:\/\/[^\s/]\S+$/;
 
 const SOURCE_SET = new Set(DESCRIPTION_SOURCES);
 

@@ -269,6 +269,35 @@ test('parseDescriptionLibrary 逐条拒绝非法条目并记录含 mediaId 与�
   assert.equal(errors.length, badEntries.length);
 });
 
+test('parseDescriptionLibrary 拒绝无主机的 http(s) URL（如 https:///path），合法 URL 照常通过', () => {
+  const raw = {
+    version: 1,
+    entries: {
+      '300001': { title: '无主机 https', zh: '中文简介', source: 'web', sourceUrl: 'https:///path' },
+      '300002': { title: '无主机 http', zh: '中文简介', source: 'zhwiki', sourceUrl: 'http:///path' },
+      '300003': { title: '合法 https', zh: '中文简介', source: 'web', sourceUrl: 'https://example.com/path' },
+      '300004': { title: '合法 http', zh: '中文简介', source: 'zhwiki', sourceUrl: 'http://example.com' },
+    },
+  };
+  const { entries, errors } = parseDescriptionLibrary(raw);
+
+  assert.equal('300001' in entries, false, 'https:///path 不应出现在 entries');
+  assert.ok(
+    errors.some((e) => e.includes('300001') && e.includes('sourceUrl')),
+    `https:///path 应记录含 mediaId 与 sourceUrl 的 error；实际：${errors.join(' ; ')}`,
+  );
+  assert.equal('300002' in entries, false, 'http:///path 不应出现在 entries');
+  assert.ok(
+    errors.some((e) => e.includes('300002') && e.includes('sourceUrl')),
+    `http:///path 应记录含 mediaId 与 sourceUrl 的 error；实际：${errors.join(' ; ')}`,
+  );
+
+  assert.equal(entries['300003'].sourceUrl, 'https://example.com/path');
+  assert.equal(entries['300004'].sourceUrl, 'http://example.com');
+  assert.deepEqual(Object.keys(entries).sort(), ['300003', '300004']);
+  assert.equal(errors.length, 2);
+});
+
 test('loadDescriptionEntries：缺失文件/坏 JSON 返回空对象，合法文件返回 entries，非法条目被丢弃', (t) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'hoso-desc-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
