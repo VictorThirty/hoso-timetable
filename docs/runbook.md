@@ -54,6 +54,24 @@
 - 校验规则：`mediaId` 为纯数字字符串；`title` 非空；`zh` 非空、含汉字、不含日文假名，不得粘贴日文原文或编造剧情；长度不在库校验范围内，合并到 item 时超过 2000 码点截断为…（`…` 计入长度）；`source` 取 `bangumi`、`moegirl`、`zhwiki`、`official`、`web`、`self`。`self` 时 `sourceUrl` 为 `null`，其余来源必须提供真实可访问的 http(s) `sourceUrl`（须先核对页面确为同一部作品且内容对应）。
 - 容错：库文件缺失、坏 JSON、`version` 不符或单条非法都不影响 04:00 刷新；非法条目被丢弃，未命中作品的 `description` 英文原文保留。详情弹窗仅在**有中文简介**时把英文原文折叠在「查看英文原文」里；**未收录中文**时，英文原文作为主简介直接显示，并显示小字「暂无中文简介」（无折叠、无来源行）。服务端每次刷新重新读库，改库后无需重启常驻服务即可生效。
 
+中文标题库是仓库内的 `server/data/titles-zh.json`，按 AniList `mediaId` 字符串索引，顶层固定 `version: 1` 与 `entries` 对象；每条含 `title`、`source`、`sourceUrl`：
+
+```json
+{
+  "version": 1,
+  "entries": {
+    "160803": {
+      "title": "作品中文名",
+      "source": "self",
+      "sourceUrl": null
+    }
+  }
+}
+```
+
+- 校验规则：`mediaId` 为纯数字字符串；`title` 非空、至少含一个汉字、不含日文假名、纯文本，直接覆盖条目的 `title` 字段；`source` 取 `bangumi`、`moegirl`、`zhwiki`、`official`、`web`、`self` 之一，`self` 时 `sourceUrl` 为 `null`，其余来源必须提供真实可访问的 http(s) `sourceUrl`（须实际打开页面核对是同一作品，标题、原名、年份、话数对应，且页面确实给出该中文名）。原名仍保留在 `titleNative` / `titleRomaji` / `titleEnglish` 中，照常可被搜索。
+- 容错：库文件缺失、坏 JSON、`version` 不符或单条非法都不影响 04:00 刷新；非法条目被丢弃，对应作品**保持原标题**，标题库**未收录**的作品同样维持原标题。服务端每次刷新重新读库，改库后无需重启常驻服务即可生效。
+
 覆盖率检查命令：
 
 ```bash
@@ -61,6 +79,14 @@ npm run descriptions:check
 ```
 
 默认读取 `<DATA_DIR>/data/schedule.json` 与 `server/data/descriptions-zh.json`，输出覆盖率、缺失 `mediaId` 清单（含原名与英文简介预览）、来源分布及库校验错误；无缺失且 0 校验错误时退出码 0。也可用 `--schedule <path>`、`--library <path>` 指定路径。
+
+中文标题覆盖率检查命令：
+
+```bash
+npm run titles:check
+```
+
+默认读取 `<DATA_DIR>/data/schedule.json` 与 `server/data/titles-zh.json`，对当前排期中 `title` 不含汉字且标题库未收录的 `mediaId` 输出「非中文标题覆盖：已收录 / 总数」、缺失清单（含原名与罗马字）、来源分布及库校验错误；无缺失且 0 校验错误时退出码 0。同样可用 `--schedule <path>`、`--library <path>` 指定路径。
 
 维护流程：
 
@@ -75,7 +101,14 @@ CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build
 CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
 ```
 
-每季自动补译由 WorkBuddy 定时任务「每季新番中文简介补译」执行（每周一 09:00，状态 ACTIVE）。任务先取北京时间（Asia/Shanghai）的月份：只有 **1、4、7、10 月**（对应冬、春、夏、秋新番季）才会运行 `npm run descriptions:check` 并按上述规则补齐当季缺失条目，随后验收、刷新缓存并重建 standalone；其余月份直接结束，不写任何文件、不运行命令。若定时任务不可用，可按本节流程手动补译。
+中文标题维护流程：
+
+1. 运行 `npm run titles:check`，拿到缺失列表；网页来源优先（Bangumi 中文条目、萌娘百科、中文维基、官方中文页或其他可核验中文页面），须实际打开页面核对是同一作品（标题、原名、年份、话数对应）且页面确实给出该中文名；找不到或核验不过就按通行译名或英文名自译为简体中文，不编造。
+2. 在 `entries` 中按 `mediaId` 新增或修正条目，保持 `version: 1`，不删除已有条目；再跑 `npm run titles:check` 确认 100% 覆盖且 0 校验错误，并跑 `npm run typecheck`、`npm test`。
+3. 重启本机服务并刷新真实缓存：`npm run service:stop && npm run service:start && npm run refresh`。
+4. 按上方命令重建离线单文件（`npm test` 会覆盖 `番剧时间表.html`，测试后必须执行 `CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone`）。
+
+每季自动补译由 WorkBuddy 定时任务「每季新番中文简介补译」执行（每周一 09:00，状态 ACTIVE）。任务先取北京时间（Asia/Shanghai）的月份：只有 **1、4、7、10 月**（对应冬、春、夏、秋新番季）才会同时运行 `npm run descriptions:check` 与 `npm run titles:check`，分别按上述规则补齐当季缺失的中文简介与中文标题，随后验收、刷新缓存并重建 standalone；其余月份直接结束，不写任何文件、不运行命令。若定时任务不可用，可按本节流程手动补译。
 
 ## 日志与事件
 
