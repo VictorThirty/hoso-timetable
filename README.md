@@ -57,6 +57,52 @@ npm run build:standalone  # 再把缓存镶进 番剧时间表.html
 
 后台常驻服务每次刷新成功后会自动更新这个文件的快照，所以正常使用下无需手动执行。离线快照是静态数据，没有“更新数据”按钮；要看实时数据或手动更新，请打开 **http://127.0.0.1:8787**。封面图片来自 AniList，断网时会显示占位纹，不影响文字排期。
 
+## 中文简介与每季补译
+
+详情弹窗优先显示中文简介，英文原文保留在 `description` 中并默认折叠在「查看英文原文」里；简介下方标注「简介来源：<名称>」，网页来源可点击在新窗口打开，自译标注「自译」。本地译库**未收录**的作品会回退显示英文原文并提示「暂无中文简介」；刷新时不接在线机翻、不抓外部中文源。
+
+简介库位于 `server/data/descriptions-zh.json`，按 AniList `mediaId` 字符串索引，格式如下：
+
+```json
+{
+  "version": 1,
+  "entries": {
+    "160803": {
+      "title": "作品原名",
+      "zh": "简体中文剧情简介",
+      "source": "self",
+      "sourceUrl": null
+    }
+  }
+}
+```
+
+- `zh` 必须是非空中文纯文本（至少含一个汉字、不含日文假名、≤2000 码点），不得粘贴日文原文或编造剧情。
+- `source` 取 `bangumi`、`moegirl`、`zhwiki`、`official`、`web`、`self` 之一；采用中文网页时须核对该条目确为同一部作品且内容对应，填入真实 http(s) `sourceUrl`；`self`（按英文原文自译）时 `sourceUrl` 必须为 `null`。
+- 文件缺失、损坏、版本不符或单条非法都不会让刷新失败：非法条目被丢弃，对应作品回退英文并提示「暂无中文简介」。
+
+覆盖率检查：
+
+```bash
+npm run descriptions:check
+```
+
+脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中的不同 `mediaId` 与简介库，输出「中文简介覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 英文简介预览`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
+
+新增或修正条目：在 `entries` 中按 `mediaId` 增改，保持 `version: 1`，不要删除已有条目；先用 `npm run descriptions:check` 拿到缺失列表，逐条按来源规则补齐后再跑一次确认 100% 覆盖。服务端每次刷新都会重新读取简介库，因此常驻服务无需重启即可生效；若服务未运行，先 `npm run service:stop && npm run service:start && npm run refresh`。
+
+刷新缓存后重建离线单文件（先确保 `HOSO_DATA_DIR` 未设置，避免离线 HTML 内嵌错误数据目录；Windows PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）：
+
+```bash
+unset HOSO_DATA_DIR
+CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build
+CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
+```
+
+注意 `npm test` 会因既有缺陷覆盖 `番剧时间表.html`，所以测试之后必须再次执行 `npm run build:standalone`。
+
+每季自动补译由 WorkBuddy 定时任务「每季新番中文简介补译」承担（每周一 09:00 触发，状态 ACTIVE）：先取北京时间月份，只有 **1、4、7、10 月**才运行 `npm run descriptions:check` 补齐当季新番缺失条目并完成刷新与 standalone 重建；其余月份直接结束，不写任何文件、不运行命令。
+
 ## 数据目录与重置
 
 默认数据目录为 `%LOCALAPPDATA%\HosoTimetable`，可用环境变量 `HOSO_DATA_DIR` 覆盖（非 Windows 平台默认 `~/.local/state/hoso-timetable`，可用 `XDG_STATE_HOME` 改变）。目录内容：

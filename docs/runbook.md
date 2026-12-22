@@ -31,6 +31,51 @@
 | 快照数据比在线版旧 | 看 `<DATA_DIR>/data/status.json` 的 `lastSuccessAt` 与 HTML 内 `meta.generatedAt`；`logs/server.log` 是否有 `standalone_snapshot_failed` | 在线版点“更新数据”或跑 `npm run refresh`；若服务在跑仍不更新，手动 `npm run build:standalone` | 两处 `generatedAt` 一致 |
 | 离线快照没有封面 | 封面来自 AniList，离线时无法加载 | 联网后重新生成快照；占位纹属于正常降级 | 有网络时封面正常显示 |
 | 快照页面里没有“更新数据”按钮 | 快照模式没有后端，属预期行为 | 到 `http://127.0.0.1:8787` 使用在线版 | 在线版按钮可见 |
+| 离线快照详情里中文简介还是英文 | 内嵌数据缺 `descriptionZh` 或简介库未收录该 `mediaId` | 按「中文简介与每季补译」补库、刷新缓存并重建 standalone | `npm run descriptions:check` 覆盖 100%，HTML 内嵌数据每条有 `descriptionZh` |
+
+## 中文简介与每季补译
+
+中文简介库是仓库内的 `server/data/descriptions-zh.json`，按 AniList `mediaId` 字符串索引，顶层固定 `version: 1` 与 `entries` 对象；每条含 `title`、`zh`、`source`、`sourceUrl`：
+
+```json
+{
+  "version": 1,
+  "entries": {
+    "160803": {
+      "title": "作品原名",
+      "zh": "简体中文剧情简介",
+      "source": "self",
+      "sourceUrl": null
+    }
+  }
+}
+```
+
+- 校验规则：`mediaId` 为纯数字字符串；`title` 非空；`zh` 非空、含汉字、不含日文假名、≤2000 码点，不得粘贴日文原文或编造剧情；`source` 取 `bangumi`、`moegirl`、`zhwiki`、`official`、`web`、`self`。`self` 时 `sourceUrl` 为 `null`，其余来源必须提供真实可访问的 http(s) `sourceUrl`（须先核对页面确为同一部作品且内容对应）。
+- 容错：库文件缺失、坏 JSON、`version` 不符或单条非法都不影响 04:00 刷新；非法条目被丢弃，未命中作品的 `description` 英文原文保留，详情弹窗显示「暂无中文简介」并将英文折叠起来。服务端每次刷新重新读库，改库后无需重启常驻服务即可生效。
+
+覆盖率检查命令：
+
+```bash
+npm run descriptions:check
+```
+
+默认读取 `<DATA_DIR>/data/schedule.json` 与 `server/data/descriptions-zh.json`，输出覆盖率、缺失 `mediaId` 清单（含原名与英文简介预览）、来源分布及库校验错误；无缺失且 0 校验错误时退出码 0。也可用 `--schedule <path>`、`--library <path>` 指定路径。
+
+维护流程：
+
+1. 运行 `npm run descriptions:check`，拿到缺失列表；网页来源优先（中文维基、萌娘百科、Bangumi 中文简介、官方中文页或其他可核验中文页面），找不到或对不上就按缓存中的英文 `description` 自译为简体中文，原文末尾 `(Source: X)` 译为「（来源：X）」。
+2. 在 `entries` 中按 `mediaId` 新增或修正条目，保持 `version: 1`，不删除已有条目；再跑 `npm run descriptions:check` 确认 100% 覆盖且 0 校验错误，并跑 `npm run typecheck`、`npm test`。
+3. 重启本机服务并刷新真实缓存：`npm run service:stop && npm run service:start && npm run refresh`。
+4. 重建离线单文件（先确保 `HOSO_DATA_DIR` 未设置；若设过，PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）。`npm test` 会覆盖 `番剧时间表.html`，因此测试后必须执行：
+
+```bash
+unset HOSO_DATA_DIR
+CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build
+CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
+```
+
+每季自动补译由 WorkBuddy 定时任务「每季新番中文简介补译」执行（每周一 09:00，状态 ACTIVE）。任务先取北京时间（Asia/Shanghai）的月份：只有 **1、4、7、10 月**（对应冬、春、夏、秋新番季）才会运行 `npm run descriptions:check` 并按上述规则补齐当季缺失条目，随后验收、刷新缓存并重建 standalone；其余月份直接结束，不写任何文件、不运行命令。若定时任务不可用，可按本节流程手动补译。
 
 ## 日志与事件
 
