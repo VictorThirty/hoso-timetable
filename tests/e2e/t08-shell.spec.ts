@@ -123,7 +123,7 @@ test('[T08-SHELL] 1440 首屏四块、唯一 h1、七个日期按钮与下一部
   await expect(hollow).toHaveAttribute('aria-hidden', 'true');
   await expect(page.locator('.hoso-hero-eyebrow')).toContainText('// WEEK 51 / FALL 2026');
 
-  // 命令栏：两主题深色底、导航两个锚点、主题按钮、唯一更新按钮、右侧顺序
+  // 命令栏：两主题深色底、导航单锚点、主题按钮、唯一更新按钮、右侧顺序
   await expect(header).toHaveCSS('background-color', 'rgb(22, 22, 22)');
   await expect(header).toHaveCSS('color', 'rgb(237, 237, 237)');
   const headerBox = await header.boundingBox();
@@ -133,9 +133,8 @@ test('[T08-SHELL] 1440 首屏四块、唯一 h1、七个日期按钮与下一部
 
   const nav = header.locator('[aria-label="页面导航"]');
   await expect(nav).toHaveCount(1);
-  await expect(nav.locator('a')).toHaveCount(2);
+  await expect(nav.locator('a')).toHaveCount(1);
   await expect(nav.locator('a').nth(0)).toHaveAttribute('href', '#schedule');
-  await expect(nav.locator('a').nth(1)).toHaveAttribute('href', '#next');
 
   await expect(header).toContainText('北京时间');
   const themeBtn = header.getByRole('button', { name: '切换为深色主题' });

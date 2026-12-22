@@ -59,10 +59,6 @@ export function CommandBar({
           <span>本周放送</span>
           <small lang="en">THIS WEEK</small>
         </a>
-        <a href="#next">
-          <span>接下来</span>
-          <small lang="en">NEXT UP</small>
-        </a>
       </nav>
 
       <div className="util hoso-cmd-util">
