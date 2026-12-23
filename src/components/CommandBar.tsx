@@ -55,7 +55,7 @@ export function CommandBar({
       </a>
 
       <nav className="hoso-cmd-nav" aria-label="页面导航">
-        <a href="#schedule">
+        <a href="#rail">
           <span>本周放送</span>
           <small lang="en">THIS WEEK</small>
         </a>

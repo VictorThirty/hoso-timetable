@@ -43,7 +43,7 @@ export function WeekRail({
       aria-labelledby="rail-title"
       style={{ '--i': 2 } as CSSProperties}
     >
-      <div className="hoso-rail-head">
+      <div id="rail" className="hoso-rail-head">
         <div className="hoso-rail-titles">
           <p className="ef-eyebrow hoso-rail-eyebrow">
             <span aria-hidden="true">// </span>

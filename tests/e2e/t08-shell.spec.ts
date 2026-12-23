@@ -134,7 +134,7 @@ test('[T08-SHELL] 1440 首屏四块、唯一 h1、七个日期按钮与下一部
   const nav = header.locator('[aria-label="页面导航"]');
   await expect(nav).toHaveCount(1);
   await expect(nav.locator('a')).toHaveCount(1);
-  await expect(nav.locator('a').nth(0)).toHaveAttribute('href', '#schedule');
+  await expect(nav.locator('a').nth(0)).toHaveAttribute('href', '#rail');
 
   await expect(header).toContainText('北京时间');
   const themeBtn = header.getByRole('button', { name: '切换为深色主题' });
@@ -234,7 +234,7 @@ test('[T08-SHELL] 1440 首屏四块、唯一 h1、七个日期按钮与下一部
   await expect(facts).toContainText('本周 81 条更新');
   await expect(facts).toContainText('北京时间 UTC+8');
   await expect(facts).toHaveAttribute('aria-label', /本周/);
-  await expect(page.locator('.hoso-hero-cta')).toHaveAttribute('href', '#schedule');
+  await expect(page.locator('.hoso-hero-cta')).toHaveAttribute('href', '#rail');
   await expect(page.locator('.hoso-hero-cta')).toContainText('查看本周放送');
   await expect(page.locator('.ef-marker')).toHaveCount(1);
   await expect(page.locator('.ef-marker')).toHaveText('04:00');
@@ -269,28 +269,53 @@ test('[T08-SHELL] 1440 首屏四块、唯一 h1、七个日期按钮与下一部
   await expect(header).toHaveCSS('color', 'rgb(237, 237, 237)');
 });
 
-test('[T08-NAV-JUMP] 点本周放送后眉标紧贴命令栏下方露出', async ({ page }) => {
+test('[T08-NAV-JUMP] 本周放送两个入口都落在七日轨眉标且阴影完全不可见', async ({ page }) => {
   await openShell(page, readyBody(), FIXTURE_NOWS.ready);
   const navLink = page.locator('header [aria-label="页面导航"] a');
+  const heroCta = page.locator('.hoso-hero-cta');
   await expect(navLink).toHaveCount(1);
-  await expect(navLink).toHaveAttribute('href', '#schedule');
+  await expect(navLink).toHaveAttribute('href', '#rail');
+  await expect(heroCta).toHaveAttribute('href', '#rail');
+
+  const assertLanding = async () => {
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(0);
+    const state = await page.evaluate(() => {
+      const rect = (s: string) => {
+        const el = document.querySelector(s);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { top: Math.round(r.top), bottom: Math.round(r.bottom) };
+      };
+      return {
+        header: rect('header.hoso-cmdbar'),
+        eyebrow: rect('.hoso-rail-eyebrow'),
+        shadow: rect('.hoso-board-shadow'),
+        days: rect('.hoso-rail-days'),
+        schedTitle: rect('#schedule-title'),
+      };
+    });
+    expect(state.header).not.toBeNull();
+    expect(state.eyebrow).not.toBeNull();
+    expect(state.shadow).not.toBeNull();
+    // 七日轨眉标紧贴命令栏底（60px），不留白也不被裁
+    expect(state.eyebrow!.top).toBeGreaterThanOrEqual(state.header!.bottom - 2);
+    expect(state.eyebrow!.top).toBeLessThanOrEqual(state.header!.bottom + 4);
+    // 右上角斜线阴影底边完全落在命令栏内，一点都不露出
+    expect(state.shadow!.bottom).toBeLessThanOrEqual(state.header!.bottom);
+    // 截图中的七日轨与下方分区标题都完整露出
+    expect(state.days!.top).toBeGreaterThanOrEqual(state.header!.bottom);
+    expect(state.days!.bottom).toBeLessThan(900);
+    expect(state.schedTitle!.bottom).toBeLessThan(900);
+  };
 
   await navLink.click();
-  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(0);
+  await assertLanding();
 
-  // 眉标应落在命令栏（约 60px）正下方，不再额外叠 76px 留白停在 152px
-  const eyebrowTop = await page
-    .locator('.hoso-sched-eyebrow')
-    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  expect(eyebrowTop).toBeGreaterThanOrEqual(60);
-  expect(eyebrowTop).toBeLessThanOrEqual(90);
-
-  // 截图中露出的内容：标题、说明、筛选行、表头与第一行都在视口内
-  for (const selector of ['#schedule-title', '.hoso-sched-sub', '.hoso-genre', '.sched-cols', '.sched-row']) {
-    const box = await page.locator(selector).first().boundingBox();
-    expect(box, `${selector} 应可见`).not.toBeNull();
-    expect(box!.y, `${selector} 顶部应在视口内`).toBeLessThan(900);
-  }
+  // Hero 主按钮与顶部导航落点一致
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(0);
+  await heroCta.click();
+  await assertLanding();
 });
 
 test('[T08-RAIL] 点周三后列选中态与 live 播报更新、今天标记仍在周六', async ({ page }) => {

@@ -76,7 +76,7 @@ export function Hero({
       </p>
 
       <p className="hoso-hero-actions">
-        <a className="ef-btn go hoso-hero-cta" href="#schedule">
+        <a className="ef-btn go hoso-hero-cta" href="#rail">
           查看本周放送
         </a>
       </p>

@@ -10,12 +10,12 @@
 
 html {
   scrollbar-gutter: stable;
-  scroll-padding-top: 76px;
+  scroll-padding-top: 60px;
 }
 
 @media (max-width: 720px) {
   html {
-    scroll-padding-top: 68px;
+    scroll-padding-top: 56px;
   }
 }
 
@@ -28,9 +28,9 @@ body {
   scroll-margin-top: 76px;
 }
 
-/* 「本周放送」跳转：只保留 html 的 scroll-padding-top，让放送区眉标紧贴命令栏下方露出。
-   若叠加 :target 的 76px，眉标会停在 152px，上方多出一截七日轨。 */
-#schedule {
+/* 「本周放送」跳转：#rail 锚在七日轨头部（眉标 // WEEK n 处），只按命令栏实高留白。
+   显式清零 :target 的 76px，避免眉标被顶到 136px 而露出上方看板阴影。 */
+#rail {
   scroll-margin-top: 0;
 }
 
