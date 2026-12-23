@@ -8,7 +8,12 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { parseTitleLibrary, loadTitleEntries, collectNonChineseTitles } from '../lib/titles.js';
+import {
+  parseTitleLibrary,
+  loadTitleEntries,
+  collectNonChineseTitles,
+  isNonChineseTitle,
+} from '../lib/titles.js';
 import { buildFetchSchedule } from '../runtime.js';
 import { buildBangumiIndex, transformSchedule } from '../lib/transform.js';
 import { validateScheduleDoc } from '../lib/schema.js';
@@ -349,7 +354,42 @@ test('旧数据兼容：不传 titleLibrary 与传空对象时 items 逐字段�
   assert.deepEqual(validateScheduleDoc(fixture), { ok: true, errors: [] });
 });
 
-test('collectNonChineseTitles：仅返回 title 不含汉字且库未收录的作品，升序、去重、带出原名字段', () => {
+test('isNonChineseTitle：日文汉字与假名混排也算非中文，纯中文与纯英文字母按规则判定', () => {
+  // 「含汉字」曾经被误当作「已是中文」，导致 217782 等混合标题漏检
+  for (const title of [
+    '彼女の友達 ミニアニメ劇場',
+    '猫猫のひとりごと 第3期',
+    'ちびゴジラの逆襲 シーズン4',
+    '帰還者の魔法は特別です 第2期',
+    'ホタルの嫁入り ちょいたし',
+    'ゆるゆる図鑑',
+    'Ghost Meets Gal!',
+    '',
+    undefined,
+  ]) {
+    assert.equal(isNonChineseTitle(title), true, `${String(title)} 应判定为非中文`);
+  }
+  for (const title of ['暗黑召唤师', '凝胶小鸡 第二季', '拜托了偶像公主']) {
+    assert.equal(isNonChineseTitle(title), false, `${title} 应判定为中文`);
+  }
+});
+
+test('collectNonChineseTitles 覆盖日文汉字＋假名混排标题，库命中后不再缺失', () => {
+  const doc = {
+    items: [
+      { mediaId: 217782, title: '彼女の友達 ミニアニメ劇場', titleNative: '彼女の友達 ミニアニメ劇場', titleRomaji: 'Kanojo no Tomodachi Mini Anime Gekijou', titleEnglish: "My Girlfriend's Friend Mini Anime" },
+      { mediaId: 218532, title: '猫猫のひとりごと 第3期', titleNative: '猫猫のひとりごと 第3期', titleRomaji: 'Maomao no Hitorigoto 3rd Season', titleEnglish: '' },
+      { mediaId: 206523, title: '拜托了偶像公主', titleNative: 'おねがいアイプリ', titleRomaji: 'Ongai Idol Pretty Cure', titleEnglish: '' },
+    ],
+  };
+  const entries = {
+    '217782': { title: '女友的朋友 迷你动画剧场', source: 'self', sourceUrl: null },
+  };
+  assert.deepEqual(collectNonChineseTitles(doc, entries).map((m) => m.mediaId), [218532]);
+  assert.deepEqual(collectNonChineseTitles(doc, {}).map((m) => m.mediaId), [217782, 218532]);
+});
+
+test('collectNonChineseTitles：仅返回 title 非中文且库未收录的作品，升序、去重、带出原名字段', () => {
   const doc = {
     items: [
       { mediaId: 30, title: 'C', titleNative: 'C 原名', titleRomaji: 'C Roma', titleEnglish: 'C Eng' },

@@ -118,7 +118,7 @@ npm run descriptions:check
 npm run titles:check
 ```
 
-脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中 `title` 不含汉字且标题库未收录的 `mediaId`，输出「非中文标题覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 罗马字`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
+脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中 `title` 仍非中文（不含汉字，或含平假名/片假名——含「日文汉字＋假名」混排）且标题库未收录的 `mediaId`，输出「非中文标题覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 罗马字`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
 
 新增或修正条目：在 `entries` 中按 `mediaId` 增改，保持 `version: 1`，不要删除已有条目；先用 `npm run titles:check` 拿到缺失列表，逐条按来源规则补齐后再跑一次确认 100% 覆盖。改库后先用 `npm run refresh` 刷新缓存，再按下方命令重建 standalone（`npm run build:standalone`）。
 

@@ -86,7 +86,7 @@ npm run descriptions:check
 npm run titles:check
 ```
 
-默认读取 `<DATA_DIR>/data/schedule.json` 与 `server/data/titles-zh.json`，对当前排期中 `title` 不含汉字且标题库未收录的 `mediaId` 输出「非中文标题覆盖：已收录 / 总数」、缺失清单（含原名与罗马字）、来源分布及库校验错误；无缺失且 0 校验错误时退出码 0。同样可用 `--schedule <path>`、`--library <path>` 指定路径。
+默认读取 `<DATA_DIR>/data/schedule.json` 与 `server/data/titles-zh.json`，对当前排期中 `title` 仍非中文（不含汉字，或含平假名/片假名——含「日文汉字＋假名」混排）且标题库未收录的 `mediaId` 输出「非中文标题覆盖：已收录 / 总数」、缺失清单（含原名与罗马字）、来源分布及库校验错误；无缺失且 0 校验错误时退出码 0。同样可用 `--schedule <path>`、`--library <path>` 指定路径。
 
 维护流程：
 

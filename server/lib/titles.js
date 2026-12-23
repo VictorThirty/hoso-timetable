@@ -8,7 +8,8 @@
  *   - source === 'self' 时 sourceUrl 必须为 null/缺省并归一为 null；其余来源必须为合法 http(s) URL。
  * - loadTitleEntries(filePath)：每次调用重新读盘，永不抛错；文件缺失/损坏/版本不符返回 {}，
  *   部分非法条目被丢弃、合法条目照常返回。
- * - collectNonChineseTitles(doc, entries)：按 mediaId 去重、升序，返回 title 不含汉字且库中无合法条目的作品。
+ * - isNonChineseTitle(title)：title 不含汉字或含日文假名（含「日文汉字 + 假名」混排）时视为非中文。
+ * - collectNonChineseTitles(doc, entries)：按 mediaId 去重、升序，返回 isNonChineseTitle 为真且库中无合法条目的作品。
  */
 
 import { readFileSync } from 'node:fs';
@@ -132,7 +133,14 @@ export function loadTitleEntries(filePath = TITLE_LIBRARY_PATH) {
 }
 
 /**
- * 收集当前排期中 title 不含汉字、且库中无合法条目的作品（待补译）。
+ * 判断标题是否仍非中文：不含汉字，或含平假名/片假名（日文汉字与假名混排也算日文标题）。
+ */
+export function isNonChineseTitle(title) {
+  return typeof title !== 'string' || !CJK_RE.test(title) || KANA_RE.test(title);
+}
+
+/**
+ * 收集当前排期中仍是日文/非中文标题、且库中无合法条目的作品（待补译）。
  * 按 mediaId 去重、升序；title / titleNative / titleRomaji / titleEnglish 原样带出供翻译参考。
  */
 export function collectNonChineseTitles(doc, entries) {
@@ -147,9 +155,12 @@ export function collectNonChineseTitles(doc, entries) {
     seen.add(mediaId);
 
     const title = typeof item.title === 'string' ? item.title : '';
-    if (CJK_RE.test(title)) continue;
+    if (!isNonChineseTitle(title)) continue;
     const entry = library[String(mediaId)];
-    const hasChineseTitle = isPlainObject(entry) && typeof entry.title === 'string' && CJK_RE.test(entry.title);
+    const hasChineseTitle =
+      isPlainObject(entry) &&
+      typeof entry.title === 'string' &&
+      !isNonChineseTitle(entry.title);
     if (hasChineseTitle) continue;
 
     missing.push({

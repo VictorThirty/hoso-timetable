@@ -9,7 +9,7 @@
  * - schedule：<HOSO_DATA_DIR 或 %LOCALAPPDATA%/HosoTimetable>/data/schedule.json（与 build-standalone.mjs 一致）
  * - library：server/data/titles-zh.json
  *
- * 覆盖率语义（N / M）：分母 M = 当前排期中 title 不含汉字的 distinct 作品数；
+ * 覆盖率语义（N / M）：分母 M = 当前排期中 title 仍非中文（不含汉字或含日文假名）的 distinct 作品数；
  * 分子 N = 其中标题库已有合法条目的数量。刷新后 title 全部为中文时 M=0、N=0，视为通过。
  *
  * 退出码：无缺失且无库校验错误为 0，否则为 1。
@@ -23,10 +23,9 @@ import { DESCRIPTION_SOURCE_LABELS } from '../shared/descriptions.js';
 import {
   TITLE_LIBRARY_PATH,
   collectNonChineseTitles,
+  isNonChineseTitle,
   parseTitleLibrary,
 } from '../server/lib/titles.js';
-
-const CJK_RE = /[\u4e00-\u9fff]/u;
 
 function defaultDataDir() {
   if (process.env.HOSO_DATA_DIR) return path.resolve(process.env.HOSO_DATA_DIR);
@@ -91,7 +90,7 @@ function summarizeSourceDistribution(coveredMediaIds, entries) {
   const counts = new Map();
   for (const mediaId of coveredMediaIds) {
     const entry = entries[String(mediaId)];
-    if (!entry || typeof entry.title !== 'string' || !CJK_RE.test(entry.title)) continue;
+    if (!entry || typeof entry.title !== 'string' || isNonChineseTitle(entry.title)) continue;
     if (typeof entry.source !== 'string') continue;
     counts.set(entry.source, (counts.get(entry.source) ?? 0) + 1);
   }
@@ -142,7 +141,7 @@ function main(argv) {
     entries = {};
   }
 
-  // 3) 覆盖率：分母 = title 不含汉字的 distinct 作品（按 mediaId 首次出现去重）；
+  // 3) 覆盖率：分母 = title 仍非中文的 distinct 作品（按 mediaId 首次出现去重）；
   //    collectNonChineseTitles 返回其中库未收录的作品，分子 = 分母 - 缺失数。
   const firstByMediaId = new Map();
   for (const item of items) {
@@ -151,7 +150,7 @@ function main(argv) {
   }
   const nonChineseMediaIds = [];
   for (const [mediaId, item] of firstByMediaId) {
-    if (!CJK_RE.test(typeof item.title === 'string' ? item.title : '')) nonChineseMediaIds.push(mediaId);
+    if (isNonChineseTitle(item.title)) nonChineseMediaIds.push(mediaId);
   }
   const total = nonChineseMediaIds.length;
   const missing = collectNonChineseTitles({ items }, entries);
