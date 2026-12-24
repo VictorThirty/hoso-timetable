@@ -4,7 +4,8 @@
  *
  * - buildFetchSchedule({anilist,bangumi,version,now,loadDescriptions,loadTitles})：周排期 → 当季作品目录 → bangumi
  *   子预算 min(20s, 父剩余) → transformSchedule；每次刷新都调用 loadDescriptions / loadTitles 重新读取中文简介库
- *   与中文标题库（失败/非对象回退空库，绝不致命）；bangumi 永不致命，任何 AniList 失败原样外抛。
+ *   与中文标题库（失败/非对象回退空库，绝不致命）；bangumi 永不致命，任何 AniList 失败原样外抛，
+ *   当季目录 media 非数组抛 RefreshError('bad_payload') 以保留旧缓存、不静默发布空目录。
  * - createRuntime(config,{fetchImpl,now,logger})：顺序 logger → storage → providers → manager
  *   → scheduler → app；serviceInfo 使用真实 pid/port/host/dataDir/version/startedAtMs。
  */
@@ -17,6 +18,7 @@ import { createApp } from './app.js';
 import { createLogger } from './logger.js';
 import { loadDescriptionEntries } from './lib/descriptions.js';
 import { loadTitleEntries } from './lib/titles.js';
+import { RefreshError } from './lib/errors.js';
 import { createRefreshBudget, createFetchJson } from './lib/fetch-json.js';
 import { createProxyDispatcher } from './lib/proxy.js';
 import { createStorage } from './lib/storage.js';
@@ -95,7 +97,10 @@ export function buildFetchSchedule({
     let seasonResult = null;
     if (typeof anilist.fetchSeasonCatalog === 'function') {
       seasonResult = await anilist.fetchSeasonCatalog({ seasons: weekInfo.seasons, budget });
-      seasonMedia = Array.isArray(seasonResult?.media) ? seasonResult.media : [];
+      if (!Array.isArray(seasonResult?.media)) {
+        throw new RefreshError('bad_payload');
+      }
+      seasonMedia = seasonResult.media;
       seasonMediaIds = seasonMedia.map((media) => media?.id);
     } else {
       seasonResult = await anilist.fetchSeasonMediaIds({ seasons: weekInfo.seasons, budget });

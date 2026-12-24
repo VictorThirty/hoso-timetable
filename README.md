@@ -70,6 +70,7 @@ npm run build:standalone  # 再把缓存镶进 番剧时间表.html
 - **分组展示**：目录命中以独立分组（眉标 `// SEASON CATALOG`，标题「本季其他作品」与「本周无排期（M 部）」两段以间隔点相连）显示在本周结果下方，时间列固定「本周无排期」、状态列按 AniList 原值映射（如「已完结」），不构造播出时刻、不调用 `getAiringStatus`；点开详情首行同样显示「本周无排期」，中文简介与追番均可用。目录分组只收 `mediaId` 不在本周 `items` 中的条目，按目录热度顺序去重；类型筛选同时作用于目录命中，本周 0 命中但目录有命中时不显示空态。
 - **目录元数据**：缓存 `data/schedule.json` 顶层 `catalog` 是可选的作品级数组（与 `items` 同源，不含 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`），不参与 `dayCounts`/`weekTotal`/`weekMediaTotal` 与 `meta.sources.bangumiData` 命中统计，也不改变本周放送列表、看板与统计口径。目录查询失败沿用 AniList 致命策略：整轮刷新失败、保留旧缓存，不静默发布空目录。
 - **旧缓存兼容**：`schemaVersion` 保持 `1`，无 `catalog` 字段的旧缓存仍合法；前端一律 `data.catalog ?? []` 兜底，按日列表与仅本周搜索照常工作，离线单文件内联的同一份文档也可搜目录。
+- **合并部署顺序（不可逆）**：合并含当季目录的代码后，Windows 常驻服务仍运行旧版 `server/runtime.js`（本次 diff 未升级 `package.json` 版本号，安装器不会因此触发升级），下一次 04:00 自动刷新会按旧代码重写 `data/schedule.json` 并直接丢弃 `catalog`，造成「目录时有时无」的静默回归。必须先执行 `npm run service:stop && npm run service:start`（或 `npm run service:install`）让常驻进程加载新代码，再执行 `npm run refresh` 生成含 `catalog` 的缓存，最后执行 `unset HOSO_DATA_DIR && npm run build:standalone`（Windows PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）重建离线单文件。顺序不可逆：先 `npm run refresh` 只写一次缓存，旧服务在下次 04:00 仍会用旧代码覆盖并抹掉 `catalog`；旧代码未加载前重建 standalone 也只能内嵌无目录的旧快照。
 
 ## 中文简介与每季补译
 

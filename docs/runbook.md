@@ -17,7 +17,7 @@
 | 升级失败 | 查看 `install.log` 最后失败步骤；`dist.prev`/旧启动器是否恢复；旧服务是否在跑 | 修复后重跑 `npm run service:install`；手动恢复：把 `dist.prev` 改回 `dist` 并按旧 `install-state.json` 启动 | 旧/新版本 health 正常 |
 | 卸载后仍有进程/自启 | `npm run service:status`；任务计划程序；启动文件夹 | 再跑一次 `npm run service:uninstall`（默认保留数据，不加任何清除选项），再按「卸载与残留处理」逐项手动核对任务、启动项、端口与残留进程；结束残留前先确认命令行路径，绝不为清残留删除数据目录 | 任务/快捷方式/端口全部消失，`data/`、`cache/`、`logs/`、`runtime/` 仍保留 |
 | 页面中文名多为原名 | 查 `meta.sources.bangumiData.mode` 与 unmatched；doctor 看 jsDelivr | 会自动用本地快照；检查 `node_modules/bangumi-data` 是否完整、重新安装 | mode 非 `none`，中文命中恢复 |
-| 搜索不到本季已完结/本周无排期作品 | 确认缓存 `<DATA_DIR>/data/schedule.json` 是否含顶层 `catalog`；搜索眉标应为 `// SEARCH / 当季` | 旧缓存无 `catalog` 时仅搜本周：跑 `npm run refresh` 重建含目录的缓存并重建 standalone；目录查询失败会整轮失败并保留旧缓存，按网络/AniList 限流排查 | 搜索命中目录分组「本季其他作品」与「本周无排期（M 部）」，无 `catalog` 旧缓存仍零报错 |
+| 搜索不到本季已完结/本周无排期作品 | 确认常驻服务已加载含目录的新代码（health 的 `version` 与 `npm run service:status`），以及 `<DATA_DIR>/data/schedule.json` 是否含顶层 `catalog`；搜索眉标应为 `// SEARCH / 当季` | 先 `npm run service:stop && npm run service:start`（或 `npm run service:install`）重启常驻服务加载新代码，再 `npm run refresh` 重建含目录的缓存，最后 `unset HOSO_DATA_DIR && npm run build:standalone`（PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）；目录查询失败会整轮失败并保留旧缓存，按网络/AniList 限流排查 | 搜索命中目录分组「本季其他作品」与「本周无排期（M 部）」，无 `catalog` 旧缓存仍零报错 |
 | 更新按钮一直忙碌 | health `refreshing` 与 `lastAttempt`；日志是否有锁/挂死 | 等 55 秒；挂死由看门狗 90 秒检测重启；或 `npm run refresh` 看错误 | 请求返回 200 或可读错误 |
 
 说明：手动 `POST /api/refresh` 成功后有 10 秒冷却（失败也冷却，返回 429 与 `Retry-After`）；自动刷新、看门狗与 CLI 不受手动冷却限制。整轮刷新硬上限 55 秒，单请求超时 15 秒，最多 3 次尝试并带退避与抖动；AniList 限流（429）会按 `Retry-After` 等待，本机时钟偏差超过 5 分钟只告警不擅自改系统时间。代理设置用 `HOSO_HTTPS_PROXY`，诊断只报告“代理：已启用/未启用”，不写代理 URL 或明文凭据。
@@ -45,6 +45,7 @@
 - **分组规则**：目录命中以独立分组（眉标 `// SEASON CATALOG`，标题「本季其他作品」与「本周无排期（M 部）」两段以间隔点相连）显示在本周结果下方；只收 `mediaId` 不在本周 `items` 中的条目，按目录热度顺序去重，并按当前类型筛选联动；本周 0 命中但目录有命中时不显示空态。目录行时间列固定「本周无排期」、状态列按 AniList 原值映射（如「已完结」），详情首行「本周无排期」，不调用 `getAiringStatus`、不显示伪造播出时间；目录行可追番，侧栏以目录补齐中文名并标「本周无待播」。
 - **目录元数据维护**：`data/schedule.json` 顶层 `catalog` 为可选作品级数组，与 `items` 同源（不含 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`），不参与 `dayCounts`/`weekTotal`/`weekMediaTotal`、`meta.sources.bangumiData` 命中统计、看板与统计口径；`meta.refreshTimezone` 仍为 `Asia/Shanghai`、`autoRefreshTime` 仍为 `04:00`。目录查询失败沿用 AniList 致命策略：整轮刷新失败、保留旧缓存，不静默发布空目录。每季补译与两套覆盖率脚本检查都覆盖 `items + catalog ?? []`（按 `mediaId` 去重），新增目录作品的中文标题与中文简介同样按「中文简介与每季补译」维护，刷新后重建 standalone 即可在离线 HTML 中搜索。
 - **旧缓存兼容**：`schemaVersion` 保持 `1`，无 `catalog` 的旧响应/旧缓存合法；前端一律 `data.catalog ?? []` 兜底，按日列表正常、搜索退化为仅本周、页面零报错，等待下一次刷新自动补齐目录。
+- **合并部署顺序（不可逆）**：合并含当季目录的代码后，常驻 Windows 服务仍运行旧版 `server/runtime.js`（本次 diff 未升级 `package.json` 版本号，diff 无版本升级触发），下一次 04:00 自动刷新会按旧代码重写 `data/schedule.json` 并丢弃 CLI 刚生成的 `catalog`，导致已安装用户「搜索目录时有时无」。必须严格按 `npm run service:stop && npm run service:start`（或 `npm run service:install`）加载新代码 → `npm run refresh` 生成含目录的缓存 → `unset HOSO_DATA_DIR && npm run build:standalone` 重建离线单文件的顺序执行（PowerShell 清除环境变量用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）。顺序不可逆：未重启服务就先 `npm run refresh`，旧服务在下次 04:00 仍会用旧代码覆盖并抹掉 `catalog`；旧代码未加载前重建 standalone 也只能内嵌无目录的旧快照。
 
 记录仅保存在当前浏览器的 `localStorage['hoso-follows']`（正整数 `mediaId` 去重数组的 JSON，例如 `[810001,810076]`），不上传服务端、不在 `<DATA_DIR>` 内，也不随排期缓存备份。双击离线快照 `番剧时间表.html` 同样支持追番与取消，记录遵循浏览器对 `file://` 本地文件的存储策略；清空站点数据、换浏览器或换设备会丢失。存储不可用（被禁用、隐私模式或读写抛错）时静默降级为仅内存态，本次会话仍可切换但不持久化；值损坏（非 JSON、非数组或含非法元素）时视作空清单，下次切换写回规范化数组，不影响页面浏览。
 
@@ -136,7 +137,7 @@ CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
   - `server.start`：版本、端口、数据目录、启动器信息。
   - `refresh.start`：触发来源与 runId。
   - `refresh.retry`：尝试序号与错误码。
-  - `refresh.success`：`durationMs`、`weekTotal`、`seasonTotal`、`requests`、`bangumiMode`。
+  - `refresh.success`：`durationMs`、`weekTotal`、`seasonTotal`、`requests`、`bangumiMode`（旧版常驻服务无 `seasonTotal` 与 `catalog`，须先按上方部署顺序重启服务再 `npm run refresh`）。
   - `refresh.failure`：错误码与中文原因。
   - `cache.corrupt`：损坏快照被隔离为 `schedule.corrupt-<时间戳>.json`。
   - `refresh.backoff`：自动补刷退避（`T+0/+2m/+15m/+1h/+4h`，最多 5 次）。
