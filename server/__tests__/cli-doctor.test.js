@@ -245,6 +245,69 @@ test('buildFetchSchedule 组装顺序：周排期→seasons→bangumi 子预算�
   assert.equal(bangumiCalled2, false);
 });
 
+test('buildFetchSchedule：fetchSeasonCatalog 的 media 非数组抛 bad_payload，不静默发布空目录', async () => {
+  const week = getWeekInfo(T0);
+  for (const badResult of [null, undefined, {}, { media: null }, { media: 'oops' }, { media: {} }]) {
+    let bangumiCalled = false;
+    const fetchSchedule = buildFetchSchedule({
+      anilist: {
+        async fetchWeekSchedule() {
+          return { rawSchedules: AIRING.data.Page.airingSchedules, requests: 1, clockSkewMs: 0 };
+        },
+        async fetchSeasonCatalog() {
+          return badResult;
+        },
+      },
+      bangumi: {
+        async load() {
+          bangumiCalled = true;
+          return null;
+        },
+      },
+      version: '0.3.241',
+      now: () => T0,
+    });
+    await assert.rejects(
+      fetchSchedule({ week, nowMs: T0, budget: createRefreshBudget(55_000, () => T0), runId: 'run-bad-catalog' }),
+      (error) => error instanceof RefreshError && error.code === 'bad_payload',
+    );
+    assert.equal(bangumiCalled, false, 'bad_payload 应终止整轮刷新，保留旧缓存');
+  }
+
+  // 正常数组 media 走目录路径，产出非空 catalog
+  const catalogMedia = SEASONS.data.Page.media.map((m) => ({
+    ...m,
+    type: 'ANIME',
+    isAdult: false,
+    title: { romaji: `Season ${m.id}`, native: null, english: null },
+  }));
+  let seenMedia = null;
+  const fetchSchedule = buildFetchSchedule({
+    anilist: {
+      async fetchWeekSchedule() {
+        return { rawSchedules: AIRING.data.Page.airingSchedules, requests: 1, clockSkewMs: 0 };
+      },
+      async fetchSeasonCatalog({ seasons, budget }) {
+        seenMedia = catalogMedia;
+        return { media: seenMedia, requests: 1 };
+      },
+    },
+    bangumi: { async load() { return null; } },
+    version: '0.3.241',
+    now: () => T0,
+  });
+  const result = await fetchSchedule({
+    week,
+    nowMs: T0,
+    budget: createRefreshBudget(55_000, () => T0),
+    runId: 'run-ok-catalog',
+  });
+  assert.equal(seenMedia, catalogMedia);
+  assert.ok(Array.isArray(result.doc.catalog) && result.doc.catalog.length > 0);
+  const validation = validateScheduleDoc(result.doc);
+  assert.equal(validation.ok, true, validation.errors?.join('; '));
+});
+
 test('decideRefreshRoute：本服务旧/新 dataDir→use-service；连接拒绝→run-local；其他 app 占端口→foreign-port', () => {
   const config = { dataDir: 'C:\\Users\\Victor\\AppData\\Local\\HosoTimetable', port: 8787 };
 
