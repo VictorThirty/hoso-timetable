@@ -263,7 +263,12 @@ export function createRefreshManager({
       const meta = buildRuntimeMeta(cache, t);
       return {
         status: 200,
-        body: { meta, items: structuredClone(cache.items), serverNow },
+        body: {
+          meta,
+          items: structuredClone(cache.items),
+          catalog: structuredClone(cache.catalog ?? []),
+          serverNow,
+        },
       };
     }
 

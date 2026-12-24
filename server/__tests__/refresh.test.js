@@ -525,7 +525,7 @@ test('无缓存：刷新中 202 preparing；失败 503 带 runId/attemptedAt；�
   assert.equal(readySnap.body.meta.isStale, false);
   assert.equal(readySnap.body.meta.lastError, null);
   assert.equal(readySnap.body.meta.lastAttemptAt, new Date(env.clock.now).toISOString());
-  assert.deepEqual(Object.keys(readySnap.body).sort(), ['items', 'meta', 'serverNow']);
+  assert.deepEqual(Object.keys(readySnap.body).sort(), ['catalog', 'items', 'meta', 'serverNow']);
 });
 
 test('未知错误规范为 network_unreachable 且不泄漏原始消息；rate_limited 等保留 code 与默认中文提示', async (t) => {
@@ -1146,4 +1146,92 @@ test('authRequired 来自 config；时钟偏差超过阈值记 clock.skew 告警
   await envSkew.manager.refresh({ trigger: 'manual', nowMs: envSkew.clock.now });
   const skewCountAfter = envSkew.logger.entries.filter((e) => e.event === 'clock.skew').length;
   assert.equal(skewCountAfter, skewCountBefore, '未超过阈值不告警');
+});
+
+function makeCatalogEntry(mediaId, title) {
+  return {
+    mediaId,
+    idMal: null,
+    title,
+    titleNative: title,
+    titleRomaji: title,
+    titleEnglish: null,
+    aliases: [],
+    titleFromBangumi: false,
+    cover: null,
+    siteUrl: `https://anilist.co/anime/${mediaId}`,
+    bangumiId: null,
+    bangumiUrl: null,
+    officialSite: null,
+    genres: [],
+    averageScore: null,
+    episodes: null,
+    duration: null,
+    format: null,
+    status: null,
+    premiereSeason: 'FALL',
+    premiereYear: 2026,
+    startDate: null,
+    studios: [],
+    description: '',
+  };
+}
+
+test('getSnapshot 200 转发 cache.catalog 的克隆；旧缓存无 catalog 时为 []', async (t) => {
+  const catalog = [
+    makeCatalogEntry(990001, '当季目录作品一'),
+    makeCatalogEntry(990002, '当季目录作品二'),
+  ];
+  const doc = makeScheduleDoc({ name: 'ready' });
+  doc.catalog = catalog;
+  doc.meta.seasonTotal = catalog.length;
+
+  const env = makeManagerEnv(t);
+  await env.storage.ensureDirs();
+  fs.writeFileSync(env.storage.paths.schedule, JSON.stringify(doc), 'utf8');
+  await env.manager.init();
+
+  const snap = env.manager.getSnapshot(T0);
+  assert.equal(snap.status, 200);
+  assert.deepEqual(snap.body.catalog, catalog);
+  assert.deepEqual(Object.keys(snap.body).sort(), ['catalog', 'items', 'meta', 'serverNow']);
+  const snap2 = env.manager.getSnapshot(T0);
+  assert.notEqual(snap2.body.catalog, snap.body.catalog, 'catalog 必须是克隆，不得共享引用');
+  snap.body.catalog[0].title = '测试数据：被调用方改写';
+  assert.deepEqual(
+    env.manager.getSnapshot(T0).body.catalog,
+    catalog,
+    '改写响应 catalog 不得影响内存缓存',
+  );
+
+  // 旧缓存无 catalog 字段：200 仍返回 catalog: []
+  const legacy = makeScheduleDoc({ name: 'empty-today' });
+  delete legacy.catalog;
+  const envLegacy = makeManagerEnv(t);
+  await envLegacy.storage.ensureDirs();
+  fs.writeFileSync(envLegacy.storage.paths.schedule, JSON.stringify(legacy), 'utf8');
+  await envLegacy.manager.init();
+  const legacySnap = envLegacy.manager.getSnapshot(T0);
+  assert.equal(legacySnap.status, 200);
+  assert.deepEqual(legacySnap.body.catalog, []);
+  assert.deepEqual(Object.keys(legacySnap.body).sort(), ['catalog', 'items', 'meta', 'serverNow']);
+});
+
+test('refresh 成功响应携带 catalog，与 GET 200 同形', async (t) => {
+  const env = makeManagerEnv(t);
+  await env.manager.init();
+  const doc = makeScheduleDoc({ name: 'ready' });
+  doc.catalog = [
+    makeCatalogEntry(990001, '当季目录作品一'),
+    makeCatalogEntry(990002, '当季目录作品二'),
+  ];
+  doc.meta.seasonTotal = doc.catalog.length;
+  env.fetchQueue.push(successHandler(doc));
+
+  const body = await env.manager.refresh({ trigger: 'manual', nowMs: T0 });
+  assert.deepEqual(body.catalog, doc.catalog);
+  assert.deepEqual(Object.keys(body).sort(), ['catalog', 'items', 'meta', 'serverNow']);
+  const snap = env.manager.getSnapshot(T0);
+  assert.equal(snap.status, 200);
+  assert.deepEqual(snap.body, body);
 });
