@@ -13,11 +13,15 @@ import {
 import { getAiringStatus } from '../lib/airing';
 import type { ScheduleItem, WeekDay } from '../types';
 import { Cover } from './Cover';
+import { FollowButton } from './FollowButton';
 
 export interface DetailDialogProps {
   item: ScheduleItem;
   weekDays: WeekDay[];
   nowMs: number;
+  /** 当前作品是否已追，与首页/侧栏共享同一状态。 */
+  following: boolean;
+  onToggleFollow(mediaId: number): void;
   /** 退出动画播完（或 reduce 下立即）后由控制器清除 detail 并回焦触发元素。 */
   onRequestClose(): void;
 }
@@ -61,7 +65,14 @@ interface DetailField {
  * - 打开时锁 body 滚动；Esc / 遮罩（event.target === dialog）/ 关闭按钮均播放退出动画后再 `dialog.close()`；
  * - 外链统一 `target="_blank" rel="noopener noreferrer"`，URL 只来自 buildDetailLinks（仅 http/https）。
  */
-export function DetailDialog({ item, weekDays, nowMs, onRequestClose }: DetailDialogProps) {
+export function DetailDialog({
+  item,
+  weekDays,
+  nowMs,
+  following,
+  onToggleFollow,
+  onRequestClose,
+}: DetailDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -315,6 +326,13 @@ export function DetailDialog({ item, weekDays, nowMs, onRequestClose }: DetailDi
           </div>
 
           <div className="ef-actions detail-actions">
+            <FollowButton
+              mediaId={item.mediaId}
+              title={item.title}
+              following={following}
+              onToggle={onToggleFollow}
+              className="detail-follow-btn"
+            />
             {links.anilist ? (
               <a
                 className="ef-btn go detail-link"

@@ -25,6 +25,9 @@ export interface ScheduleSectionProps {
   onClearSearch(): void;
   onSelectGenre(label: string): void;
   onToggleExpanded(): void;
+  /** 已追作品 mediaId 集合，逐行派生 following 状态。 */
+  followedIds: ReadonlySet<number>;
+  onToggleFollow(mediaId: number): void;
   onOpenDetail(item: ScheduleItem, trigger: HTMLButtonElement): void;
 }
 
@@ -51,6 +54,8 @@ export function ScheduleSection({
   onClearSearch,
   onSelectGenre,
   onToggleExpanded,
+  followedIds,
+  onToggleFollow,
   onOpenDetail,
 }: ScheduleSectionProps) {
   const selected = weekDays.find((entry) => entry.weekday === day) ?? weekDays[0] ?? null;
@@ -123,6 +128,8 @@ export function ScheduleSection({
                 item={item}
                 nowMs={nowMs}
                 priority={index === 0}
+                following={followedIds.has(item.mediaId)}
+                onToggleFollow={onToggleFollow}
                 onOpen={onOpenDetail}
               />
             ))}

@@ -10,23 +10,35 @@ import { getAiringStatus } from '../lib/airing';
 import { getThreeGenres } from '../lib/search';
 import type { ScheduleItem } from '../types';
 import { Cover } from './Cover';
+import { FollowButton } from './FollowButton';
 
 export interface ScheduleRowProps {
   item: ScheduleItem;
   nowMs: number;
   /** 列表首条可见行：封面 fetchpriority="high"。 */
   priority?: boolean;
+  /** 当前作品是否已追，由列表按 mediaId 派生。 */
+  following: boolean;
+  onToggleFollow(mediaId: number): void;
   onOpen(item: ScheduleItem, trigger: HTMLButtonElement): void;
 }
 
 /**
- * 单条放送行：li > button.sched-row，整行一个停靠点，行内不嵌套任何按钮/链接。
+ * 单条放送行：li > button.sched-row + 兄弟 FollowButton，整行一个详情停靠点，
+ * .sched-row 内不嵌套任何按钮/链接。
  * - 可访问名 = aria-labelledby（中文标题 + 时间/话数节点）；描述 = 粗粒度状态句（不含秒）。
  * - 秒级倒计时只出现在 aria-hidden 的视觉块中，不进入名称与描述。
  * - .ef-in-come 与 --i（由 .sched-list 的 nth-child 规则给出，封顶 8）逐行亮起；
  *   nowMs 每秒变化只更新文本与样式变量，不重挂元素、不重播入场。
  */
-export function ScheduleRow({ item, nowMs, priority = false, onOpen }: ScheduleRowProps) {
+export function ScheduleRow({
+  item,
+  nowMs,
+  priority = false,
+  following,
+  onToggleFollow,
+  onOpen,
+}: ScheduleRowProps) {
   const status = getAiringStatus(item, nowMs);
   const titleId = `sched-title-${item.airingId}`;
   const metaId = `sched-meta-${item.airingId}`;
@@ -125,6 +137,13 @@ export function ScheduleRow({ item, nowMs, priority = false, onOpen }: ScheduleR
           </span>
         </span>
       </button>
+      <FollowButton
+        mediaId={item.mediaId}
+        title={item.title}
+        following={following}
+        onToggle={onToggleFollow}
+        className="sched-follow-btn"
+      />
     </li>
   );
 }
