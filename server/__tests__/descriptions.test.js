@@ -479,6 +479,49 @@ test('collectMissingDescriptions：仅返回未收录或 zh 为空的作品，me
   assert.deepEqual(collectMissingDescriptions({ items: 'nope' }, entries), []);
 });
 
+test('collectMissingDescriptions 覆盖 catalog：仅存在于 catalog 的缺失中文简介被收集', () => {
+  const doc = {
+    items: [
+      { mediaId: 10, title: '中文周番', titleNative: '中文周番', description: 'desc week' },
+    ],
+    catalog: [
+      { mediaId: 20, title: 'Catalog Only', titleNative: 'カタログだけ', description: 'desc catalog' },
+      { mediaId: 30, title: 'Another', titleNative: '别の作品', description: 'desc another' },
+    ],
+  };
+  const entries = { '10': { title: '中文周番', zh: '已有中文简介', source: 'self', sourceUrl: null } };
+  assert.deepEqual(collectMissingDescriptions(doc, entries), [
+    { mediaId: 20, title: 'Catalog Only', titleNative: 'カタログだけ', description: 'desc catalog' },
+    { mediaId: 30, title: 'Another', titleNative: '别の作品', description: 'desc another' },
+  ]);
+  assert.deepEqual(
+    collectMissingDescriptions(doc, { ...entries, '20': { title: 'Catalog Only', zh: '中文简介', source: 'self', sourceUrl: null } }).map((m) => m.mediaId),
+    [30],
+  );
+  // 旧缓存无 catalog 字段仍按 items 扫描
+  assert.deepEqual(
+    collectMissingDescriptions({ items: [{ mediaId: 10, title: 'X', description: 'desc' }] }, {}).map((m) => m.mediaId),
+    [10],
+  );
+});
+
+test('collectMissingDescriptions：items 与 catalog 同 mediaId 只收集一次（items 优先）', () => {
+  const doc = {
+    items: [
+      { mediaId: 10, title: 'Week', titleNative: '周番原名', description: 'desc week' },
+    ],
+    catalog: [
+      { mediaId: 10, title: 'Catalog', titleNative: '目录原名', description: 'desc catalog' },
+      { mediaId: 20, title: 'Only', titleNative: '独有原名', description: 'desc only' },
+    ],
+  };
+  assert.deepEqual(collectMissingDescriptions(doc, {}), [
+    { mediaId: 10, title: 'Week', titleNative: '周番原名', description: 'desc week' },
+    { mediaId: 20, title: 'Only', titleNative: '独有原名', description: 'desc only' },
+  ]);
+  assert.deepEqual(collectMissingDescriptions({ items: [], catalog: 'nope' }, {}), []);
+});
+
 test('buildFetchSchedule 每次刷新重新读取简介库；加载抛错或返回非对象时刷新仍成功', async () => {
   const week = makeBaseWeek(NOW_ISO);
   const rows = [

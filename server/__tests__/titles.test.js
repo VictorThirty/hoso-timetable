@@ -421,6 +421,51 @@ test('collectNonChineseTitles：仅返回 title 非中文且库未收录的作�
   assert.deepEqual(collectNonChineseTitles({ items: 'nope' }, entries), []);
 });
 
+test('collectNonChineseTitles 覆盖 catalog：仅存在于 catalog 的非中文标题（含汉字＋假名混排）也被收集', () => {
+  const doc = {
+    items: [
+      { mediaId: 10, title: '中文周番', titleNative: '中文周番' },
+    ],
+    catalog: [
+      { mediaId: 20, title: '猫猫のひとりごと 第3期', titleNative: '猫猫のひとりごと 第3期', titleRomaji: 'Maomao no Hitorigoto', titleEnglish: '' },
+      { mediaId: 30, title: '彼女の友達', titleNative: '彼女の友達', titleRomaji: 'Kanojo no Tomodachi', titleEnglish: 'Her Friend' },
+      { mediaId: 40, title: '纯中文目录作品', titleNative: '别的原名' },
+    ],
+  };
+  assert.deepEqual(
+    collectNonChineseTitles(doc, {}).map((m) => m.mediaId),
+    [20, 30],
+  );
+  assert.equal(collectNonChineseTitles(doc, {})[0].titleNative, '猫猫のひとりごと 第3期');
+  assert.deepEqual(
+    collectNonChineseTitles(doc, { '20': { title: '猫猫的独白 第三季', source: 'self', sourceUrl: null } }).map((m) => m.mediaId),
+    [30],
+  );
+  // 旧缓存无 catalog 字段仍按 items 扫描
+  assert.deepEqual(
+    collectNonChineseTitles({ items: [{ mediaId: 10, title: 'Ghost Meets Gal!' }] }, {}).map((m) => m.mediaId),
+    [10],
+  );
+});
+
+test('collectNonChineseTitles：items 与 catalog 同 mediaId 只收集一次（items 优先）', () => {
+  const doc = {
+    items: [
+      { mediaId: 10, title: 'がhots 周番', titleNative: '周番原名', titleRomaji: 'WeekRomaji', titleEnglish: 'WeekEnglish' },
+      { mediaId: 20, title: '中文周番', titleNative: '中文周番' },
+    ],
+    catalog: [
+      { mediaId: 10, title: '目录重复的另一个日文名', titleNative: '目录原名', titleRomaji: 'CatRomaji', titleEnglish: 'CatEnglish' },
+      { mediaId: 30, title: '目录独有の日文名', titleNative: '目录独有原名', titleRomaji: 'OnlyRomaji', titleEnglish: 'OnlyEnglish' },
+    ],
+  };
+  assert.deepEqual(collectNonChineseTitles(doc, {}), [
+    { mediaId: 10, title: 'がhots 周番', titleNative: '周番原名', titleRomaji: 'WeekRomaji', titleEnglish: 'WeekEnglish' },
+    { mediaId: 30, title: '目录独有の日文名', titleNative: '目录独有原名', titleRomaji: 'OnlyRomaji', titleEnglish: 'OnlyEnglish' },
+  ]);
+  assert.deepEqual(collectNonChineseTitles({ items: [], catalog: 'nope' }, {}), []);
+});
+
 test('buildFetchSchedule 每次刷新重新读取标题库；抛错或非对象回退空库仍成功', async () => {
   const week = makeBaseWeek(NOW_ISO);
   const rows = [

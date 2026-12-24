@@ -1,75 +1,205 @@
 {
   "version": 1,
   "entries": {
-    "179876": {
-      "title": "暗黑机器 -The Animation-",
-      "source": "web",
-      "sourceUrl": "https://www.anibase.net/zh-hans/anime/1XOdk/%E6%9A%97%E9%BB%91%E6%9C%BA%E5%99%A8-The-Animation"
+    "143103": {
+      "title": "魔法使之夜",
+      "source": "bangumi",
+      "sourceUrl": "https://bgm.tv/subject/362551"
     },
-    "204656": {
-      "title": "猫福珊迪",
+    "157330": {
+      "title": "乐园追放 心之共鸣",
       "source": "web",
-      "sourceUrl": "https://www.sina.cn/news/detail/5257419715510696.html"
+      "sourceUrl": "https://anibase.net/zh-hans/anime/l7Ere/%E4%B9%90%E5%9B%AD%E8%BF%BD%E6%94%BE-%E5%BF%83%E4%B9%8B%E5%85%B1%E9%B8%A3"
     },
-    "206523": {
-      "title": "拜托了偶像公主",
-      "source": "web",
-      "sourceUrl": "https://fanleida.com/anime/206523"
-    },
-    "214703": {
-      "title": "幽灵遇见辣妹！",
-      "source": "web",
-      "sourceUrl": "https://anibase.net/zh-hans/anime/4g3q2/%E5%B9%BD%E7%81%B5%E9%81%87%E8%A7%81%E8%BE%A3%E5%A6%B9%EF%BC%81"
-    },
-    "216860": {
-      "title": "软软噗尼 噗尼4",
-      "source": "web",
-      "sourceUrl": "https://anibase.net/zh-hans/anime/mwr6b/%E8%BD%AF%E8%BD%AF%E5%99%97%E5%B0%BC%20%E5%99%97%E5%B0%BC4"
-    },
-    "217282": {
-      "title": "凝胶小鸡 第二季",
-      "source": "web",
-      "sourceUrl": "https://anibase.net/zh-hans/anime/1bqXX/%E5%87%9D%E8%83%B6%E5%B0%8F%E9%B8%A12"
-    },
-    "217624": {
-      "title": "小小光之美少女：光之美少女的妖精 第四季",
-      "source": "web",
-      "sourceUrl": "https://anibase.net/zh-hans/anime/lNOoR/%E5%B0%8F%E5%B0%8F%E5%85%89%E4%B9%8B%E7%BE%8E%E5%B0%91%E5%A5%B34"
-    },
-    "218217": {
-      "title": "《黑暗召唤师在地下恋爱中》迷你动画剧场",
-      "source": "web",
-      "sourceUrl": "https://anibase.net/zh-hans/anime/4dAKM/%E9%BB%91%E6%9A%97%E5%8F%AC%E5%94%A4%E5%B8%88%E8%BF%B7%E4%BD%A0%E5%8A%A8%E7%94%BB"
+    "160275": {
+      "title": "来自深渊 觉醒的神秘",
+      "source": "bangumi",
+      "sourceUrl": "https://bgm.tv/subject/415482"
     },
     "172192": {
       "title": "归还者的魔法要特别 第二季",
       "source": "web",
       "sourceUrl": "https://anibase.net/zh-hans/anime/1bdZz/%E5%BD%92%E8%BF%98%E8%80%85%E7%9A%84%E9%AD%94%E6%B3%95%E8%A6%81%E7%89%B9%E5%88%AB-%E7%AC%AC%E4%BA%8C%E5%AD%A3"
     },
+    "177636": {
+      "title": "Ninja Skooler 样片",
+      "source": "web",
+      "sourceUrl": "https://www.hpoi.net/works/44408"
+    },
+    "179876": {
+      "title": "暗黑机器 -The Animation-",
+      "source": "web",
+      "sourceUrl": "https://www.anibase.net/zh-hans/anime/1XOdk/%E6%9A%97%E9%BB%91%E6%9C%BA%E5%99%A8-The-Animation"
+    },
+    "195448": {
+      "title": "业物语 火怜逢我",
+      "source": "web",
+      "sourceUrl": "https://fankuhub.com/anime/cmusl7lye1azj4spprcoieo1q"
+    },
+    "197543": {
+      "title": "BanG Dream! Ave Mujica 最初的极光",
+      "source": "self",
+      "sourceUrl": null
+    },
+    "199340": {
+      "title": "青春猪头少年不会梦到亲爱好朋友",
+      "source": "bangumi",
+      "sourceUrl": "https://bgm.tv/subject/589284"
+    },
+    "200929": {
+      "title": "药屋少女的呢喃 亡妃的秘宝",
+      "source": "web",
+      "sourceUrl": "https://baike.baidu.com/item/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%CD%8F%20%E4%BA%A1%E5%A6%83%E7%9A%84%E7%A7%98%E5%AE%9D/68129204"
+    },
+    "202282": {
+      "title": "迪士尼扭曲仙境 动画 第二季「萨瓦纳克劳篇」",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hant/anime/1vOD5/%E6%89%AD%E6%9B%B2%E4%BB%99%E5%A2%83-%E8%96%A9%E7%93%A6%E7%B4%8D%E5%85%8B%E5%8B%9E%E7%AF%87"
+    },
+    "202390": {
+      "title": "少女与战车 最终章 第5话",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/l7E0R/%E5%B0%91%E6%88%98%E6%9C%80%E7%BB%88%E7%AB%A05"
+    },
+    "203368": {
+      "title": "拜托了老师 OVA",
+      "source": "web",
+      "sourceUrl": "https://fanleida.com/anime/203368"
+    },
+    "204650": {
+      "title": "桃源暗鬼 日光·华严之泷篇",
+      "source": "self",
+      "sourceUrl": null
+    },
+    "204656": {
+      "title": "猫福珊迪",
+      "source": "web",
+      "sourceUrl": "https://www.sina.cn/news/detail/5257419715510696.html"
+    },
+    "206163": {
+      "title": "装甲骑兵 灰色的魔女",
+      "source": "web",
+      "sourceUrl": "https://www.hpoi.net/works/43291"
+    },
+    "206523": {
+      "title": "拜托了偶像公主",
+      "source": "web",
+      "sourceUrl": "https://fanleida.com/anime/206523"
+    },
+    "207217": {
+      "title": "小猫快递员乌喵",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/mRPBd/%E4%B9%8C%E5%96%B5-%E7%BD%91%E7%BB%9C%E5%8A%A8%E7%94%BB"
+    },
+    "207327": {
+      "title": "致遥不可及彼方的你",
+      "source": "web",
+      "sourceUrl": "https://baike.baidu.com/item/%E8%87%B4%E8%BA%AB%E5%A4%84%E6%AF%94%E4%BB%BB%E4%BD%95%E5%9C%B0%E6%96%B9%E9%83%BD%E6%9B%B4%E9%81%A5%E8%BF%9C%E7%9A%84%E4%BD%A0/67532870"
+    },
+    "209709": {
+      "title": "海豹小白",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/l7WjA/%E6%B5%B7%E8%B1%B9%E5%B0%8F%E7%99%BD-%E7%94%B5%E8%A7%86%E7%89%88"
+    },
+    "212539": {
+      "title": "章鱼哔的原罪：谢谢你，明天再见",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/lKVMW/%E7%AB%A0%E9%B1%BC%E5%93%94%E7%9A%84%E5%8E%9F%E7%BD%AA-%E5%89%A7%E5%9C%BA%E7%89%88"
+    },
     "213298": {
       "title": "悠哉悠哉图鉴",
       "source": "web",
       "sourceUrl": "https://anibase.net/zh-hans/anime/l5o37/%E6%82%A0%E5%93%89%E5%9B%BE%E9%89%B4"
+    },
+    "214703": {
+      "title": "幽灵遇见辣妹！",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/4g3q2/%E5%B9%BD%E7%81%B5%E9%81%87%E8%A7%81%E8%BE%A3%E5%A6%B9%EF%BC%81"
+    },
+    "214968": {
+      "title": "鼠小弟的小背心 第二季",
+      "source": "web",
+      "sourceUrl": "https://youranimes.tw/animes/6530"
+    },
+    "216860": {
+      "title": "软软噗尼 噗尼4",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/mwr6b/%E8%BD%AF%E8%BD%AF%E5%99%97%E5%B0%BC%20%E5%99%97%E5%B0%BC4"
+    },
+    "216895": {
+      "title": "苍蓝传承 威尔什&榭达",
+      "source": "bangumi",
+      "sourceUrl": "https://bgm.tv/subject/701782"
+    },
+    "217282": {
+      "title": "凝胶小鸡 第二季",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/1bqXX/%E5%87%9D%E8%83%B6%E5%B0%8F%E9%B8%A12"
+    },
+    "217577": {
+      "title": "马赞丘",
+      "source": "self",
+      "sourceUrl": null
+    },
+    "217624": {
+      "title": "小小光之美少女：光之美少女的妖精 第四季",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/lNOoR/%E5%B0%8F%E5%B0%8F%E5%85%89%E4%B9%8B%E7%BE%8E%E5%B0%91%E5%A5%B34"
     },
     "217782": {
       "title": "《女友的朋友》迷你动画剧场",
       "source": "web",
       "sourceUrl": "https://anibase.net/zh-hans/anime/1qALz/%E5%A5%B3%E5%8F%8B%E7%9A%84%E6%9C%8B%E5%8F%8B%E8%BF%B7%E4%BD%A0%E5%8A%A8%E7%94%BB"
     },
+    "217787": {
+      "title": "啵普与帕噗与珀尔嗒",
+      "source": "bangumi",
+      "sourceUrl": "https://bgm.tv/subject/635258"
+    },
     "218008": {
       "title": "小哥斯拉的逆袭",
       "source": "web",
       "sourceUrl": "https://fanleida.com/anime/218008"
+    },
+    "218039": {
+      "title": "德姆万普斯",
+      "source": "self",
+      "sourceUrl": null
+    },
+    "218217": {
+      "title": "《黑暗召唤师在地下恋爱中》迷你动画剧场",
+      "source": "web",
+      "sourceUrl": "https://anibase.net/zh-hans/anime/4dAKM/%E9%BB%91%E6%9A%97%E5%8F%AC%E5%94%A4%E5%B8%88%E8%BF%B7%E4%BD%A0%E5%8A%A8%E7%94%BB"
     },
     "218532": {
       "title": "猫猫的呢喃 第三季",
       "source": "web",
       "sourceUrl": "https://fanleida.com/anime/218532"
     },
+    "218679": {
+      "title": "宝石之星 奇妙！萌可",
+      "source": "web",
+      "sourceUrl": "https://weixiaoacg.com/anime/jewel-star-catch-tiniping/staff"
+    },
     "218938": {
       "title": "萤火虫的出嫁 迷你动画",
       "source": "web",
       "sourceUrl": "https://anibase.net/zh-hans/anime/4dKG7/%E8%90%A4%E7%81%AB%E8%99%AB%E7%9A%84%E5%87%BA%E5%AB%81-%E8%BF%B7%E4%BD%A0%E5%8A%A8%E7%94%BB"
+    },
+    "218942": {
+      "title": "森林家族 芙蕾雅的缤纷日常",
+      "source": "self",
+      "sourceUrl": null
+    },
+    "219507": {
+      "title": "元气小茶犬 一点点故事",
+      "source": "web",
+      "sourceUrl": "https://weixiaoacg.com/anime/ocha-ken-chobitto-monogatari/"
+    },
+    "220663": {
+      "title": "会说话的宝石与怪盗之群 试播版",
+      "source": "self",
+      "sourceUrl": null
     }
   }
 }

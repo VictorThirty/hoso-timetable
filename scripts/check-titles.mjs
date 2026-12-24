@@ -1,5 +1,5 @@
 /**
- * 非中文标题覆盖率检查：对比当前排期缓存与本地中文标题库，输出覆盖率、缺失列表、来源分布与库校验错误。
+ * 非中文标题覆盖率检查：对比当季目录缓存与本地中文标题库，输出覆盖率、缺失列表、来源分布与库校验错误。
  *
  * 用法：
  *   node scripts/check-titles.mjs [--schedule <schedule.json>] [--library <titles-zh.json>]
@@ -9,7 +9,8 @@
  * - schedule：<HOSO_DATA_DIR 或 %LOCALAPPDATA%/HosoTimetable>/data/schedule.json（与 build-standalone.mjs 一致）
  * - library：server/data/titles-zh.json
  *
- * 覆盖率语义（N / M）：分母 M = 当前排期中 title 仍非中文（不含汉字或含日文假名）的 distinct 作品数；
+ * 覆盖率语义（N / M）：分母 M = 当季目录（items + catalog ?? []，按 mediaId 去重）
+ * 中 title 仍非中文（不含汉字或含日文假名）的 distinct 作品数；
  * 分子 N = 其中标题库已有合法条目的数量。刷新后 title 全部为中文时 M=0、N=0，视为通过。
  *
  * 退出码：无缺失且无库校验错误为 0，否则为 1。
@@ -117,14 +118,13 @@ function main(argv) {
     : path.join(defaultDataDir(), 'data', 'schedule.json');
   const libraryPath = args.library ? path.resolve(args.library) : TITLE_LIBRARY_PATH;
 
-  // 1) 排期缓存（只取 items）
-  let items;
+  // 1) 排期缓存（items + catalog ?? []，按 mediaId 去重）
+  let doc;
   try {
-    const doc = readJsonFile(schedulePath, '排期缓存');
+    doc = readJsonFile(schedulePath, '排期缓存');
     if (!doc || typeof doc !== 'object' || !Array.isArray(doc.items)) {
       throw new Error(`排期缓存缺少 items 数组：${schedulePath}`);
     }
-    items = doc.items;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
@@ -141,10 +141,11 @@ function main(argv) {
     entries = {};
   }
 
-  // 3) 覆盖率：分母 = title 仍非中文的 distinct 作品（按 mediaId 首次出现去重）；
+  // 3) 覆盖率：分母 = 当季目录（items + catalog ?? []，按 mediaId 首次出现去重）中 title 仍非中文的 distinct 作品；
   //    collectNonChineseTitles 返回其中库未收录的作品，分子 = 分母 - 缺失数。
+  const catalog = Array.isArray(doc.catalog) ? doc.catalog : [];
   const firstByMediaId = new Map();
-  for (const item of items) {
+  for (const item of [...doc.items, ...catalog]) {
     if (!item || typeof item !== 'object' || !Number.isInteger(item.mediaId) || item.mediaId <= 0) continue;
     if (!firstByMediaId.has(item.mediaId)) firstByMediaId.set(item.mediaId, item);
   }
@@ -153,7 +154,7 @@ function main(argv) {
     if (isNonChineseTitle(item.title)) nonChineseMediaIds.push(mediaId);
   }
   const total = nonChineseMediaIds.length;
-  const missing = collectNonChineseTitles({ items }, entries);
+  const missing = collectNonChineseTitles(doc, entries);
   const covered = total - missing.length;
 
   const lines = [];

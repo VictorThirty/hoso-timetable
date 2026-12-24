@@ -8,7 +8,8 @@
  *   - source === 'self' 时 sourceUrl 必须为 null/缺省并归一为 null；其余来源必须为合法 http(s) URL。
  * - loadDescriptionEntries(filePath)：每次调用重新读盘，永不抛错；文件缺失/损坏/版本不符返回 {}，
  *   部分非法条目被丢弃、合法条目照常返回。
- * - collectMissingDescriptions(doc, entries)：按 mediaId 去重、升序，返回未收录或 zh 为空的作品。
+ * - collectMissingDescriptions(doc, entries)：合并 doc.items 与 doc.catalog ?? []，按 mediaId 去重（items 优先）、升序，
+ *   返回未收录或 zh 为空的作品。
  */
 
 import { readFileSync } from 'node:fs';
@@ -135,15 +136,17 @@ export function loadDescriptionEntries(filePath = DESCRIPTION_LIBRARY_PATH) {
 }
 
 /**
- * 收集当前排期中缺少中文简介的作品：mediaId 未收录在 entries，或对应条目 zh 为空。
- * 按 mediaId 升序、去重；title / titleNative / description（英文原文）原样带出供翻译参考。
+ * 收集当季目录（items 与 catalog ?? []，按 mediaId 去重、items 优先）中缺少中文简介的作品：
+ * mediaId 未收录在 entries，或对应条目 zh 为空。
+ * 按 mediaId 升序；title / titleNative / description（英文原文）原样带出供翻译参考。
  */
 export function collectMissingDescriptions(doc, entries) {
   const items = isPlainObject(doc) && Array.isArray(doc.items) ? doc.items : [];
+  const catalog = isPlainObject(doc) && Array.isArray(doc.catalog) ? doc.catalog : [];
   const library = isPlainObject(entries) ? entries : {};
   const seen = new Set();
   const missing = [];
-  for (const item of items) {
+  for (const item of [...items, ...catalog]) {
     if (!isPlainObject(item) || !Number.isInteger(item.mediaId) || item.mediaId <= 0) continue;
     const mediaId = item.mediaId;
     if (seen.has(mediaId)) continue;

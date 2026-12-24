@@ -1,5 +1,5 @@
 /**
- * 中文简介覆盖率检查：对比当前排期缓存与本地简介库，输出覆盖率、缺失列表、来源分布与库校验错误。
+ * 中文简介覆盖率检查：对比当季目录缓存与本地简介库，输出覆盖率、缺失列表、来源分布与库校验错误。
  *
  * 用法：
  *   node scripts/check-descriptions.mjs [--schedule <schedule.json>] [--library <descriptions-zh.json>]
@@ -8,6 +8,9 @@
  * 默认路径：
  * - schedule：<HOSO_DATA_DIR 或 %LOCALAPPDATA%/HosoTimetable>/data/schedule.json（与 build-standalone.mjs 一致）
  * - library：server/data/descriptions-zh.json
+ *
+ * 覆盖率语义（N / M）：分母 M = 当季目录（items + catalog ?? []，按 mediaId 去重）的 distinct 作品数；
+ * 分子 N = 其中简介库已有合法中文简介的数量。
  *
  * 退出码：无缺失且无库校验错误为 0，否则为 1。
  */
@@ -120,14 +123,13 @@ function main(argv) {
     : path.join(defaultDataDir(), 'data', 'schedule.json');
   const libraryPath = args.library ? path.resolve(args.library) : DESCRIPTION_LIBRARY_PATH;
 
-  // 1) 排期缓存（只取 items）
-  let items;
+  // 1) 排期缓存（items + catalog ?? []，按 mediaId 去重）
+  let doc;
   try {
-    const doc = readJsonFile(schedulePath, '排期缓存');
+    doc = readJsonFile(schedulePath, '排期缓存');
     if (!doc || typeof doc !== 'object' || !Array.isArray(doc.items)) {
       throw new Error(`排期缓存缺少 items 数组：${schedulePath}`);
     }
-    items = doc.items;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
@@ -144,15 +146,16 @@ function main(argv) {
     entries = {};
   }
 
-  // 3) 覆盖率（当前排期 distinct mediaId）
+  // 3) 覆盖率（当季目录 items + catalog ?? []，按 mediaId 去重）
+  const catalog = Array.isArray(doc.catalog) ? doc.catalog : [];
   const mediaIds = new Set();
-  for (const item of items) {
+  for (const item of [...doc.items, ...catalog]) {
     if (item && typeof item === 'object' && Number.isInteger(item.mediaId) && item.mediaId > 0) {
       mediaIds.add(item.mediaId);
     }
   }
   const total = mediaIds.size;
-  const missing = collectMissingDescriptions({ items }, entries);
+  const missing = collectMissingDescriptions(doc, entries);
   const covered = total - missing.length;
 
   const lines = [];
