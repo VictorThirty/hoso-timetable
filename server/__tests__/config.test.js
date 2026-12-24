@@ -375,3 +375,49 @@ test('isLoopbackHost 识别 127/8、::1、localhost', () => {
     assert.equal(isLoopbackHost(host), false, `不应视为回环：${JSON.stringify(host)}`);
   }
 });
+
+test('云平台部署适配：PORT 回退与外部域名 Host 白名单', (t) => {
+  const dir = makeTempDir(t);
+
+  const portFallback = loadConfig({
+    argv: ['--data-dir', dir],
+    env: { PORT: '10000' },
+    platform: 'linux',
+  });
+  assert.equal(portFallback.port, 10000);
+
+  const hosoPortWins = loadConfig({
+    argv: ['--data-dir', dir],
+    env: { PORT: '10000', HOSO_PORT: '10001' },
+    platform: 'linux',
+  });
+  assert.equal(hosoPortWins.port, 10001);
+
+  const renderLike = loadConfig({
+    argv: ['--data-dir', dir],
+    env: {
+      HOSO_HOST: '0.0.0.0',
+      HOSO_ADMIN_TOKEN: 'tok',
+      PORT: '10000',
+      RENDER_EXTERNAL_HOSTNAME: 'Hoso-Timetable.onrender.com',
+      HOSO_ALLOWED_HOSTS: 'example.com, foo.example.com:8443',
+    },
+    platform: 'linux',
+  });
+  assert.equal(renderLike.port, 10000);
+  assert.ok(renderLike.allowedHosts.includes('hoso-timetable.onrender.com'));
+  assert.ok(renderLike.allowedHosts.includes('hoso-timetable.onrender.com:10000'));
+  assert.ok(renderLike.allowedHosts.includes('localhost:10000'));
+  assert.ok(renderLike.allowedHosts.includes('example.com'));
+  assert.ok(renderLike.allowedHosts.includes('foo.example.com:8443'));
+
+  assert.throws(
+    () =>
+      loadConfig({
+        argv: ['--data-dir', dir],
+        env: { HOSO_ALLOWED_HOSTS: 'bad host value' },
+        platform: 'linux',
+      }),
+    ConfigError,
+  );
+});

@@ -2,7 +2,9 @@
  * 配置加载：优先级 CLI 参数 > 环境变量 > <dataDir>/config.json > 默认值。
  *
  * - CLI：--port、--host、--data-dir、--dev-api（支持 `--port 9000` 与 `--port=9000`）。
- * - env：HOSO_PORT、HOSO_HOST、HOSO_DATA_DIR、HOSO_ADMIN_TOKEN、HOSO_HTTPS_PROXY / HTTPS_PROXY / https_proxy。
+ * - env：HOSO_PORT（未设置时回退平台通用的 PORT）、HOSO_HOST、HOSO_DATA_DIR、HOSO_ADMIN_TOKEN、
+ *   HOSO_ALLOWED_HOSTS（逗号分隔的额外 Host 白名单）、RENDER_EXTERNAL_HOSTNAME（Render 自动注入的外部域名）、
+ *   HOSO_HTTPS_PROXY / HTTPS_PROXY / https_proxy。
  * - config.json 只读取 host/port（非敏感项）；token 与代理凭据绝不从文件读取，也不会写回文件；
  *   出现未知/敏感键时给中文警告（只提键名，绝不回显键值）。
  * - 非法端口/配置抛中文 ConfigError（exitCode=1）；非回环主机且无 HOSO_ADMIN_TOKEN 抛 exitCode=2。
@@ -216,7 +218,7 @@ export function loadConfig({
   const safeEnv = env ?? {};
   const cli = parseArgs(argv);
   const envHost = readEnv(safeEnv, 'HOSO_HOST');
-  const envPort = readEnv(safeEnv, 'HOSO_PORT');
+  const envPort = readEnv(safeEnv, 'HOSO_PORT') ?? readEnv(safeEnv, 'PORT');
   const envDataDir = readEnv(safeEnv, 'HOSO_DATA_DIR');
 
   const dataDir = cli.dataDir ?? envDataDir ?? defaultDataDir(safeEnv, platform);
@@ -260,6 +262,18 @@ export function loadConfig({
     : [`${hostForUrl}:${port}`];
   if (devApi) {
     allowedHosts.push(`localhost:${DEV_API_PORT}`, `127.0.0.1:${DEV_API_PORT}`);
+  }
+  const renderHostname = readEnv(safeEnv, 'RENDER_EXTERNAL_HOSTNAME');
+  if (renderHostname !== undefined) {
+    const bare = parseHost(renderHostname, '环境变量 RENDER_EXTERNAL_HOSTNAME ').toLowerCase();
+    allowedHosts.push(bare, `${bare}:${port}`, `localhost:${port}`, `127.0.0.1:${port}`);
+  }
+  const extraAllowedHosts = readEnv(safeEnv, 'HOSO_ALLOWED_HOSTS');
+  if (extraAllowedHosts !== undefined) {
+    for (const item of extraAllowedHosts.split(',')) {
+      const value = item.trim();
+      if (value !== '') allowedHosts.push(parseHost(value, '环境变量 HOSO_ALLOWED_HOSTS ').toLowerCase());
+    }
   }
 
   const allowedOrigins = [

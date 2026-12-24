@@ -1,0 +1,79 @@
+name: Deploy standalone timetable to Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'shared/**'
+      - 'server/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'index.html'
+      - 'vite.config.ts'
+      - '.github/workflows/pages.yml'
+  schedule:
+    # UTC 20:17 = 北京时间次日 04:17（在每日 04:00 刷新窗口之后更新静态快照）
+    - cron: '17 20 * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch latest schedule cache
+        run: npm run refresh
+        env:
+          HOSO_DATA_DIR: .pages-data
+
+      - name: Build standalone snapshot HTML
+        run: npm run build:standalone
+        env:
+          HOSO_DATA_DIR: .pages-data
+
+      - name: Assemble Pages artifact
+        run: |
+          mkdir -p _site
+          cp "番剧时间表.html" _site/index.html
+          touch _site/.nojekyll
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

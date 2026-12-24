@@ -8,3 +8,7 @@ dist.standalone/
 test-results/
 playwright-report/
 .env
+
+hoso-data/
+.pages-data/
+_site/

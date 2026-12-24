@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: hoso-timetable
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && HOSO_DATA_DIR=hoso-data npm run refresh && npm run build
+    startCommand: node server/index.js --host 0.0.0.0
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOSO_HOST
+        value: 0.0.0.0
+      - key: HOSO_DATA_DIR
+        value: hoso-data
+      - key: HOSO_ADMIN_TOKEN
+        generateValue: true
+      - key: NODE_VERSION
+        value: 22.16.0

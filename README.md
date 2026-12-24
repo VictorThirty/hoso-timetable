@@ -172,10 +172,11 @@ CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
 优先级从高到低：**命令行参数 > 环境变量 > `<数据目录>/config.json` > 默认值**。
 
 - 命令行：`--port`、`--host`、`--data-dir`、`--dev-api`（也支持 `--port=9000` 形式）。
-- 环境变量：`HOSO_PORT`、`HOSO_HOST`、`HOSO_DATA_DIR`、`HOSO_ADMIN_TOKEN`、`HOSO_HTTPS_PROXY`（回退 `HTTPS_PROXY` / `https_proxy`）。
+- 环境变量：`HOSO_PORT`（未设置时回退平台注入的 `PORT`）、`HOSO_HOST`、`HOSO_DATA_DIR`、`HOSO_ADMIN_TOKEN`、`HOSO_ALLOWED_HOSTS`（逗号分隔的额外 Host 白名单）、`RENDER_EXTERNAL_HOSTNAME`（Render 自动注入的外部域名，设置后会放行该域名及本机 localhost 健康检查）、`HOSO_HTTPS_PROXY`（回退 `HTTPS_PROXY` / `https_proxy`）。
 - `config.json` **仅读取 `host` 与 `port`**（非敏感项），示例 `{"port": 8787}`；端口范围 1024–65535。改端口后需重新安装服务。
 - 代理：网络受限时设置 `HOSO_HTTPS_PROXY` 即可，诊断输出只显示“代理：已启用/未启用”，日志与 health 都不写代理 URL、令牌或请求头，**不要在任何配置文件里写明文凭据**。
 - 令牌：仅当把 `host` 改为非回环地址时才必须提供 `HOSO_ADMIN_TOKEN`（否则启动退出码 2）；本机回环使用不需要令牌。令牌用 SHA-256 加常量时间比较，不进日志、错误响应、health 与前端存储。
+- 免费公网托管：支持 GitHub Pages 静态快照托管与 Render 免费 Node 服务，已验证的配置文件与分步上线步骤见 [docs/free-deployment.md](docs/free-deployment.md)。
 
 业务时间一律使用 `Asia/Shanghai`，每天 04:00 自动刷新，周窗口为半开区间 `[周一 00:00, 下周一 00:00)`。
 
