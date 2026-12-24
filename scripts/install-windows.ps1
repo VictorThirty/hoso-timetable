@@ -435,6 +435,11 @@ try {
   # 每次启动都从「当前落盘的状态 + 当前 launcher/ 里的实际文件」推导动作：
   # 回滚后读到的是旧状态/旧启动器，任务注册或启动项随之一起恢复。
   $startService = {
+    # 显式启动/升级：清除「关闭网页自动停机」标记，避免看门狗继续跳过守护
+    $idleMarker = Join-Path $DataDir 'idle-stop.flag'
+    if (Test-Path -LiteralPath $idleMarker -PathType Leaf) {
+      try { Remove-Item -LiteralPath $idleMarker -Force -ErrorAction SilentlyContinue } catch { }
+    }
     $currentMode = Get-HosoCurrentMode
     $launcherAction = Get-HosoLauncherAction $DataDir
     if ($currentMode -eq 'scheduled-task' -and $null -ne $launcherAction) {

@@ -46,6 +46,11 @@ function Invoke-HosoStart {
     Write-Output "端口 $port 被其他应用占用（pid $listener），不启动。"
     return 1
   }
+  # 显式启动：先清掉上次「关闭网页自动停机」留下的标记，让看门狗恢复守护
+  $idleMarker = Join-Path $DataDir 'idle-stop.flag'
+  if (Test-Path -LiteralPath $idleMarker -PathType Leaf) {
+    try { Remove-Item -LiteralPath $idleMarker -Force -ErrorAction SilentlyContinue } catch { }
+  }
   Start-OwnedService $ProjectRoot $DataDir $useTask | Out-Null
   $probe = { Get-HealthProbe $healthUrl 3 }
   $health = Wait-HosoHealth -Probe $probe -TimeoutSec 15

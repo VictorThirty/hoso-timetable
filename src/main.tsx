@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { startPresence } from './lib/presence';
 import './styles/app.css';
 
 const container = document.getElementById('root');
@@ -18,3 +19,6 @@ createRoot(container).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+
+// 在线心跳：页面关闭后服务端约 15 秒自动停机（离线单文件模式自动跳过）。
+startPresence();

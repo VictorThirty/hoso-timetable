@@ -25,6 +25,7 @@ import { createStorage } from './lib/storage.js';
 import { buildBangumiIndex, transformSchedule } from './lib/transform.js';
 import { createAniListProvider, ANILIST_ENDPOINT } from './providers/anilist.js';
 import { createBangumiDataProvider, readBangumiVersion } from './providers/bangumi-data.js';
+import { createPresence } from './presence.js';
 import { createRefreshManager } from './refresh.js';
 import { createScheduler } from './scheduler.js';
 import { updateStandaloneSnapshot } from './lib/standalone.js';
@@ -233,6 +234,14 @@ export function createRuntime(config, { fetchImpl, now = Date.now, logger = null
   // 5) scheduler
   const scheduler = createScheduler({ manager, logger: activeLogger, now: nowFn });
 
+  // 5.5) presence：在线客户端登记与空闲自动停机（config.autoStop 关闭时为空操作）
+  const presence = createPresence({
+    enabled: Boolean(config.autoStop),
+    dataDir: config.dataDir,
+    logger: activeLogger,
+    now: nowFn,
+  });
+
   // 6) Express app
   const app = createApp({
     config,
@@ -241,12 +250,14 @@ export function createRuntime(config, { fetchImpl, now = Date.now, logger = null
     logger: activeLogger,
     version,
     distDir: config.distDir,
+    presence,
   });
 
   return {
     app,
     manager,
     scheduler,
+    presence,
     logger: activeLogger,
     storage,
     init: () => manager.init(),

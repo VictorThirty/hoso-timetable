@@ -47,6 +47,17 @@ function Write-WatchdogLog {
   } catch { }
 }
 
+# 空闲自动停机标记（服务端在网页全部关闭后写入）：存在时跳过拉起，避免看门狗把刚停掉的服务
+# 又拉起来。下次显式启动（service-control.ps1 start / 桌面启动脚本）或服务启动时清除该标记。
+$idleMarker = Join-Path $DataDir 'idle-stop.flag'
+if (Test-Path -LiteralPath $idleMarker -PathType Leaf) {
+  Write-WatchdogLog 'idle' 'skip'
+  try {
+    Write-HosoUtf8File $StatePath (@{ failures = 0; hangs = 0; lastActionAt = $null } | ConvertTo-Json -Compress)
+  } catch { }
+  return
+}
+
 try {
   $statePathOnDisk = Join-Path $DataDir 'install-state.json'
   $state = $null

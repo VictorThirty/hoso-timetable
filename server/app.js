@@ -96,7 +96,7 @@ function handleRefreshError(res, error, logger) {
   res.status(status).json(body);
 }
 
-export function createApp({ config, manager, scheduler = null, logger = null, version = '0.0.0', distDir } = {}) {
+export function createApp({ config, manager, scheduler = null, logger = null, version = '0.0.0', distDir, presence = null } = {}) {
   void version;
   const app = express();
   app.disable('x-powered-by');
@@ -225,6 +225,67 @@ export function createApp({ config, manager, scheduler = null, logger = null, ve
       res.status(200).json(payload);
     } catch (error) {
       handleRefreshError(res, error, logger);
+    }
+  });
+
+  // 在线客户端登记（关闭网页自动停机）：GET 只读快照；POST 上报 {clientId, state}。
+  // 同 /api/refresh 一样校验 Origin / Sec-Fetch-Site，跨站页面无法伪造心跳或离开。
+  app.get('/api/presence', (_req, res) => {
+    try {
+      if (!presence || typeof presence.snapshot !== 'function') {
+        res.status(200).json({ enabled: false, armed: false, clients: 0, graceMs: 0, idle: false, stopping: false });
+        return;
+      }
+      res.status(200).json(presence.snapshot());
+    } catch (error) {
+      sendInternalError(res, logger);
+    }
+  });
+
+  app.post('/api/presence', (req, res) => {
+    const origin = req.headers.origin;
+    const secFetchSite = req.headers['sec-fetch-site'];
+    if (!isAllowedPostRequest({ origin, secFetchSite, host: req.headers.host }, config)) {
+      res.status(403).json({
+        error: { code: 'forbidden', message: '请求来源不被允许。', runId: null },
+      });
+      return;
+    }
+
+    const body = req.body;
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({
+        error: { code: 'invalid_request', message: '请求体必须是 JSON 对象。', runId: null },
+      });
+      return;
+    }
+    const { clientId, state } = body;
+    const normalizedState =
+      state === undefined || state === null ? 'alive' : typeof state === 'string' ? state.trim().toLowerCase() : '';
+    if (typeof clientId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(clientId)) {
+      res.status(400).json({
+        error: { code: 'invalid_request', message: 'clientId 必须是 1–64 位字母、数字、下划线或连字符。', runId: null },
+      });
+      return;
+    }
+    if (normalizedState !== 'alive' && normalizedState !== 'hidden' && normalizedState !== 'leave') {
+      res.status(400).json({
+        error: { code: 'invalid_request', message: 'state 只能是 alive、hidden 或 leave。', runId: null },
+      });
+      return;
+    }
+
+    try {
+      const accepted = Boolean(presence && typeof presence.touch === 'function' && presence.touch(clientId, normalizedState));
+      const snap = presence && typeof presence.snapshot === 'function' ? presence.snapshot() : null;
+      res.status(200).json({
+        ok: true,
+        accepted,
+        enabled: Boolean(snap && snap.enabled),
+        clients: snap && Number.isInteger(snap.clients) ? snap.clients : 0,
+      });
+    } catch (error) {
+      sendInternalError(res, logger);
     }
   });
 

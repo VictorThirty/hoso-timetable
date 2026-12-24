@@ -644,6 +644,29 @@ $rows | ConvertTo-Json -Compress -Depth 6`,
   assert.equal(JSON.parse(read(noNowState)).failures, 0);
 });
 
+test('空闲自动停机标记存在时看门狗跳过拉起并重置失败计数', { skip: SKIP }, async (t) => {
+  const repairDir = path.join(makeTempDir(t), '数据 目录');
+  fs.mkdirSync(repairDir, { recursive: true });
+  const statePath = path.join(repairDir, 'watchdog.state.json');
+  // 预置 failures=1：若无标记，下一次 down 探测就会触发 start
+  write(statePath, JSON.stringify({ failures: 1, hangs: 0, lastActionAt: null }));
+  write(
+    path.join(repairDir, 'idle-stop.flag'),
+    JSON.stringify({ at: '2026-12-20T12:00:00.000Z', pid: 1234, reason: 'idle' }),
+  );
+  const closed = await getFreeClosedPort();
+  const res = await runScript('health-repair.ps1', [
+    '-DataDir', repairDir,
+    '-HealthUrl', `http://127.0.0.1:${closed}/api/health`,
+    '-Now', '2026-12-20T12:30:00Z',
+    '-StatePath', statePath,
+  ]);
+  assert.equal(res.code, 0, `stdout=${res.stdout}\nstderr=${res.stderr}`);
+  assert.match(read(path.join(repairDir, 'logs', 'watchdog.log')), /idle skip/);
+  assert.equal(JSON.parse(read(statePath)).failures, 0, '标记存在时应重置失败计数');
+  assert.equal(fs.existsSync(path.join(repairDir, 'logs', 'watchdog.last')), false, '标记存在时不得执行拉起动作');
+});
+
 test('卸载默认保留数据；-DryRun 列出将删项；Remove-VerifiedDataDir 只删带 install-state 标记的指定临时目录', { skip: SKIP }, async (t) => {
   const temp = makeTempDir(t);
   const projectRoot = path.join(temp, '项目 根');

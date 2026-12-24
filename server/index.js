@@ -36,7 +36,7 @@ export async function main(options = {}) {
   }
 
   const runtime = createRuntime(config);
-  const { app, manager, scheduler, logger } = runtime;
+  const { app, manager, scheduler, logger, presence } = runtime;
 
   await manager.init();
 
@@ -82,6 +82,11 @@ export async function main(options = {}) {
     } catch {
       // 忽略停止调度异常，继续关闭服务器
     }
+    try {
+      if (presence && typeof presence.stop === 'function') presence.stop();
+    } catch {
+      // 忽略停止在线登记异常，继续关闭服务器
+    }
     logger.info('server.stop', { data: { reason: signal } });
     server.close(() => {
       process.exitCode = 0;
@@ -104,6 +109,13 @@ export async function main(options = {}) {
   };
   process.on('uncaughtException', (error) => onFatal('uncaughtException', error));
   process.on('unhandledRejection', (reason) => onFatal('unhandledRejection', reason));
+
+  // 关闭网页自动停机：所有客户端离开且宽限期满后，presence 触发 onIdle → 优雅停机。
+  // presence.start() 同时清除上次遗留的 idle-stop.flag，让看门狗恢复正常守护。
+  if (presence && typeof presence.setOnIdle === 'function' && typeof presence.start === 'function') {
+    presence.setOnIdle(() => shutdown('idle'));
+    presence.start();
+  }
 
   return 0;
 }

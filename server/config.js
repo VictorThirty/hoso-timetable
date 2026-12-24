@@ -4,6 +4,7 @@
  * - CLI：--port、--host、--data-dir、--dev-api（支持 `--port 9000` 与 `--port=9000`）。
  * - env：HOSO_PORT（未设置时回退平台通用的 PORT）、HOSO_HOST、HOSO_DATA_DIR、HOSO_ADMIN_TOKEN、
  *   HOSO_ALLOWED_HOSTS（逗号分隔的额外 Host 白名单）、RENDER_EXTERNAL_HOSTNAME（Render 自动注入的外部域名）、
+ *   HOSO_AUTO_STOP（true/false、1/0、on/off，缺省时回环且非开发模式启用「关闭网页自动停机」）、
  *   HOSO_HTTPS_PROXY / HTTPS_PROXY / https_proxy。
  * - config.json 只读取 host/port（非敏感项）；token 与代理凭据绝不从文件读取，也不会写回文件；
  *   出现未知/敏感键时给中文警告（只提键名，绝不回显键值）。
@@ -54,7 +55,7 @@ export function isLoopbackHost(host) {
 
 function parseArgs(argv) {
   const list = Array.isArray(argv) ? argv.map((item) => String(item)) : [];
-  const cli = { port: undefined, host: undefined, dataDir: undefined, devApi: false };
+  const cli = { port: undefined, host: undefined, dataDir: undefined, devApi: false, autoStop: undefined };
   for (let i = 0; i < list.length; i += 1) {
     const arg = list[i];
     let name = arg;
@@ -76,6 +77,14 @@ function parseArgs(argv) {
         else throw new ConfigError(`参数 --dev-api 取值无效：${value}（应为 true 或 false）。`);
       } else {
         cli.devApi = true;
+      }
+      continue;
+    }
+    if (name === '--auto-stop') {
+      if (hasInlineValue) {
+        cli.autoStop = parseToggle(value, '参数 --auto-stop ');
+      } else {
+        cli.autoStop = true;
       }
       continue;
     }
@@ -106,6 +115,14 @@ function readEnv(env, key) {
   if (raw === undefined || raw === null) return undefined;
   const text = String(raw);
   return text.trim() === '' ? undefined : text;
+}
+
+/** 布尔开关取值：true/false、1/0、on/off、yes/no（大小写不敏感）。 */
+function parseToggle(value, source) {
+  const normalized = String(value).trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1' || normalized === 'on' || normalized === 'yes') return true;
+  if (normalized === 'false' || normalized === '0' || normalized === 'off' || normalized === 'no') return false;
+  throw new ConfigError(`${source}取值无效：${String(value)}（应为 true/false、1/0 或 on/off）。`);
 }
 
 function parsePort(value, source) {
@@ -255,6 +272,12 @@ export function loadConfig({
   }
 
   const devApi = Boolean(cli.devApi);
+  // 关闭网页自动停机：仅回环且非开发模式默认启用；公网部署（非回环）与开发模式默认关闭，
+  // 可用 --auto-stop / HOSO_AUTO_STOP 显式覆盖。
+  const autoStopEnv = readEnv(safeEnv, 'HOSO_AUTO_STOP');
+  let autoStop = !devApi && loopback;
+  if (cli.autoStop !== undefined) autoStop = cli.autoStop;
+  else if (autoStopEnv !== undefined) autoStop = parseToggle(autoStopEnv, '环境变量 HOSO_AUTO_STOP ');
   const hostForUrl = formatHostForUrl(host);
 
   const allowedHosts = loopback
@@ -290,6 +313,7 @@ export function loadConfig({
     port,
     dataDir,
     devApi,
+    autoStop,
     adminToken,
     proxyUrl,
     allowedHosts: [...new Set(allowedHosts)],
