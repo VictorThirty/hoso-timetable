@@ -1408,7 +1408,7 @@ body {
   grid-template-columns: 5.5rem 2.75rem minmax(0, 1fr) auto;
   grid-template-areas: 'time cover body side';
   gap: 0 1rem;
-  padding: 0.2rem 0.65rem 0.2rem 0.5rem;
+  padding: 0.2rem calc(3.25rem + 0.65rem) 0.2rem 0.5rem;
   border-top: 1px solid var(--ef-ink);
   border-bottom: 1px solid var(--ef-ink);
   font-family: var(--ef-font-ui);
@@ -1441,7 +1441,11 @@ body {
   list-style: none;
 }
 
+/* 一行两列：整行详情按钮 + 行尾独立追番按钮（两按钮并列，不嵌套）。 */
 .sched-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.25rem;
+  align-items: stretch;
   border-bottom: 1px solid var(--ef-rule);
 }
 
@@ -1775,6 +1779,7 @@ body {
 /* ---------- 侧栏：接下来播出 / 更新记录 ---------- */
 
 .hoso-next-panel,
+.hoso-follow-panel,
 .hoso-data-panel {
   min-width: 0;
 }
@@ -3041,7 +3046,8 @@ body {
 }
 
 .detail-link,
-.detail-close-btn {
+.detail-close-btn,
+.detail-actions .hoso-follow-btn {
   min-height: 44px;
   justify-content: center;
 }
@@ -3253,5 +3259,197 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .hoso-dialog .refresh-working .hoso-rm-only {
     display: block;
+  }
+}
+
+/* ==========================================================================
+   Task 3 追番：行尾按钮 / 侧栏「我的追番」面板
+   延续标准变体（yellow / neutral / standard / contours / standard / full）：
+   纸底墨字、酸黄只做「已追」填充与悬停擦入、1px 细线分区、切角=可点击、
+   无圆角/阴影/渐变/发光、触控目标 ≥44px、减少动态效果下静止。
+   ========================================================================== */
+
+/* 追番按钮：未追 = 纸底细线框；已追 = 酸黄填充 + 墨字；悬停/聚焦短硬擦入。 */
+.hoso-follow-btn {
+  --fill: var(--ef-panel);
+  --wipe: var(--ef-signal);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.5rem 0.95rem 0.5rem 0.75rem;
+  justify-content: center;
+  border: 1px solid var(--ef-rule);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ef-ink);
+}
+
+.hoso-follow-btn:is(:hover, :focus-visible):not(:disabled) {
+  border-color: var(--ef-ink);
+}
+
+.hoso-follow-btn.is-following {
+  --fill: var(--ef-signal);
+  --wipe: var(--ef-ink);
+  color: var(--ef-on-signal);
+  border-color: var(--ef-ink);
+}
+
+.hoso-follow-btn.is-following:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--ef-panel);
+}
+
+/* 行尾按钮左侧细线接上每行分隔线，已追与悬停时也不变深变粗。 */
+.sched-follow-btn.is-following,
+.sched-follow-btn.is-following:is(:hover, :focus-visible):not(:disabled) {
+  border-left-color: var(--ef-rule);
+}
+
+/* 主页行尾：固定 52px 宽、随整行拉伸（≥44px），左侧细线接上每行分隔线，
+   与 .sched-cols 右侧预留列对齐；移动端也不挤压标题列。 */
+.sched-follow-btn {
+  width: 3.25rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.4rem 0.45rem;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--ef-rule);
+  font-size: 0.75rem;
+  font-stretch: var(--ef-wide);
+  letter-spacing: 0.04em;
+}
+
+/* 侧栏「我的追番」：沿用 .hoso-side-head 细线分区与 .hoso-side-h2 标题。 */
+.hoso-follow-empty {
+  font-size: 0.88rem;
+  line-height: 1.65;
+}
+
+.hoso-follow-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ef-rule);
+}
+
+.hoso-follow-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.25rem;
+  align-items: stretch;
+  border-bottom: 1px solid var(--ef-rule);
+}
+
+/* 详情入口：整行可点，左侧 trace 条 + hover 反馈；无待播时退化为静态文本，不出现假可点切角。 */
+.hoso-follow-open {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.12rem;
+  min-width: 0;
+  min-height: 56px;
+  margin: 0;
+  padding: 0.45rem 0.5rem 0.45rem 0.55rem;
+  border: 0;
+  background: transparent;
+  color: var(--ef-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hoso-follow-open::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--ef-trace);
+  transform: scaleY(0);
+  transform-origin: top;
+  pointer-events: none;
+}
+
+.hoso-follow-open:is(:hover, :focus-visible, :active)::before {
+  transform: none;
+}
+
+.hoso-follow-open:is(:hover, :focus-visible) {
+  background: var(--ef-chip);
+}
+
+.hoso-follow-open:focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: -2px;
+}
+
+.hoso-follow-open.is-static {
+  cursor: default;
+}
+
+.hoso-follow-open.is-static:is(:hover, :focus-visible) {
+  background: transparent;
+}
+
+.hoso-follow-open.is-static::before {
+  display: none;
+}
+
+.hoso-follow-title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--ef-font-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ef-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hoso-follow-meta {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--ef-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 面板内取消入口与行尾按钮同宽，细线对齐。 */
+.hoso-follow-cancel {
+  width: 3.25rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.4rem 0.45rem;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--ef-rule);
+  font-size: 0.75rem;
+  font-stretch: var(--ef-wide);
+  letter-spacing: 0.04em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hoso-follow-open::before {
+    transition: transform 0.2s var(--ef-snap);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hoso-follow-btn,
+  .hoso-follow-btn::before,
+  .hoso-follow-btn::after,
+  .hoso-follow-open,
+  .hoso-follow-open::before,
+  .sched-follow-btn {
+    transition: none !important;
+    animation: none !important;
   }
 }

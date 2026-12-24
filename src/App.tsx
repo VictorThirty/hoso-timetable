@@ -13,6 +13,7 @@ import { Sidebar } from './components/Sidebar';
 import { Skeleton, UnknownProgress } from './components/Skeleton';
 import { TodayBoard } from './components/TodayBoard';
 import { WeekRail } from './components/WeekRail';
+import { useFollows } from './hooks/useFollows';
 import { useScheduleController } from './hooks/useScheduleController';
 import { buildNextUpView, getBoardProgress } from './lib/airing';
 import { formatDateTimeDot } from '../shared/format.js';
@@ -49,6 +50,7 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
   const explicitThemeRef = useRef(false);
   const controller = useScheduleController();
+  const { followedIds, toggleFollow } = useFollows();
   const {
     phase,
     loadError,
@@ -219,6 +221,8 @@ export default function App() {
                   onClearSearch={actions.clearSearch}
                   onSelectGenre={actions.selectGenre}
                   onToggleExpanded={actions.toggleExpanded}
+                  followedIds={followedIds}
+                  onToggleFollow={toggleFollow}
                   onOpenDetail={actions.openDetail}
                 />
                 {empty ? <EmptyState state={empty} onAction={actions.handleEmptyAction} /> : null}
@@ -229,6 +233,8 @@ export default function App() {
                 boardShowsNext={boardShowsNext}
                 lastSuccessAt={meta.generatedAt ?? null}
                 nextRefreshAt={meta.nextRefreshAt ?? null}
+                followedIds={followedIds}
+                onToggleFollow={toggleFollow}
                 onOpenDetail={actions.openDetail}
               />
             </div>
@@ -318,6 +324,8 @@ export default function App() {
           item={detail.item}
           weekDays={weekDays}
           nowMs={nowMs}
+          following={followedIds.has(detail.item.mediaId)}
+          onToggleFollow={toggleFollow}
           onRequestClose={actions.closeDetail}
         />
       ) : null}
