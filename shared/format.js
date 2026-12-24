@@ -15,16 +15,16 @@ function toTimeMs(value) {
   return Number.NaN;
 }
 
-/** 话数：null/undefined/非数值 → “集数未定”；0 → “第 0 话”；8 → “第 8 话”。 */
+/** 话数：null/undefined/非数值 → “话数未定”；8 → “第 8 话”。 */
 export function formatEpisode(n) {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return '集数未定';
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '话数未定';
   return `第 ${Math.trunc(n)} 话`;
 }
 
-/** 评分：null/非数值 → “暂无评分”；84 → “84 / 100”（不换算十分制）。 */
+/** 评分：合法百分制 → 十分制一位小数（84 → “8.4”）；缺失/非数值 → “”（由调用方省略）。 */
 export function formatScore(n) {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return '暂无评分';
-  return `${Math.trunc(n)} / 100`;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '';
+  return (n / 10).toFixed(1);
 }
 
 /** 'YYYY-MM-DD' → 'YYYY.MM.DD'；无效返回 ''。 */
@@ -85,10 +85,10 @@ export function formatDuration(min) {
   return `${Math.trunc(min)} 分钟`;
 }
 
-/** 总话数：正整数 → “全 12 话”；其余 → “全话数未定”。 */
+/** 总话数：正整数 → “共 12 话”；其余 → “话数未定”。 */
 export function formatTotalEpisodes(n) {
-  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '全话数未定';
-  return `全 ${Math.trunc(n)} 话`;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '话数未定';
+  return `共 ${Math.trunc(n)} 话`;
 }
 
 /** Bangumi 搜索链接：https://bgm.tv/subject_search/<encodeURIComponent(title)>?cat=2 */

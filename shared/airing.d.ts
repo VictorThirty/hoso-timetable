@@ -40,6 +40,13 @@ export interface NextUpView<T extends AiringItemLike = AiringItemLike> {
   futureCount: number;
 }
 
+export interface NextQueueView<T extends AiringItemLike = AiringItemLike> {
+  mode: NextUpKind;
+  primary: T | null;
+  queue: T[];
+  futureCount: number;
+}
+
 export interface BoardProgress {
   pastCount: number;
   total: number;
@@ -57,6 +64,11 @@ export function buildNextUpView<T extends AiringItemLike>(
   items: readonly T[] | null | undefined,
   nowMs: number,
 ): NextUpView<T>;
+export function buildNextQueue<T extends AiringItemLike>(
+  items: readonly T[] | null | undefined,
+  nowMs: number,
+  count?: number,
+): NextQueueView<T>;
 export function getBoardProgress(
   items: readonly AiringItemLike[] | null | undefined,
   nowMs: number,

@@ -118,7 +118,14 @@ export function preparingBody(nowIso: string, message = '正在准备第一份�
  * Playwright 路由按后注册优先匹配，故必须在 mockSchedule/mockRefresh 之前调用。
  */
 export async function installOfflineRoutes(page: Page): Promise<void> {
+  await page.route('**/api/presence**', async (route) => {
+    await json(route, 200, { ok: true });
+  });
   await page.route(API_PATTERN, async (route) => {
+    if (new URL(route.request().url()).pathname === '/api/presence') {
+      await json(route, 200, { ok: true });
+      return;
+    }
     await json(route, 404, errorBody('not_found', '夹具不提供该接口。'));
   });
   await page.route(COVER_PATTERN, async (route) => {

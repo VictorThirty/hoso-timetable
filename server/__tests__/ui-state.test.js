@@ -12,6 +12,7 @@ import {
   submitQuery,
   clearSearch,
   selectDay,
+  cleanErrorMessage,
   selectGenre,
   toggleExpanded,
   clearSearchAndGenre,
@@ -27,7 +28,7 @@ const ready = makeScheduleDoc({ name: 'ready' });
 const items = ready.items;
 const newWeek = makeScheduleDoc({ name: 'new-week' });
 
-test('点日期清空搜索/类型并退出 followToday；点今天恢复；点已选类型回到全部', () => {
+test('点日期清空搜索但保留类型并退出 followToday；点今天恢复；点已选类型回到全部', () => {
   const base = createUiState(6);
   assert.deepEqual(base, {
     day: 6,
@@ -39,7 +40,7 @@ test('点日期清空搜索/类型并退出 followToday；点今天恢复；点�
   });
 
   const s = selectDay(selectGenre(submitQuery(base, '药屋', items), '奇幻', items), 3, 6);
-  assert.deepEqual([s.day, s.followToday, s.query, s.submittedQuery, s.genre], [3, false, '', '', '全部']);
+  assert.deepEqual([s.day, s.followToday, s.query, s.submittedQuery, s.genre], [3, false, '', '', '奇幻']);
   assert.equal(selectDay(s, 6, 6).followToday, true);
 
   // 重复点已选类型回到“全部”；点“全部”保持“全部”
@@ -345,7 +346,10 @@ test('getEmptyState：本周 0 命中但目录有命中时返回 null，两侧�
   assert.deepEqual(getEmptyState({ ...input, catalogDisplayed: [], genre: '奇幻' }), {
     key: 'search-genre-empty',
     message: '没有找到同时符合「不存在的本周关键词」和「奇幻」的作品。',
-    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+    actions: [
+      { label: '清除类型，保留搜索', type: 'clear-genre' },
+      { label: '清空全部', type: 'clear-search-and-genre' },
+    ],
   });
   // 未传 catalogDisplayed 维持旧行为（本周有命中 → null；本周无命中 → 空态）
   assert.equal(getEmptyState({ ...input, catalogDisplayed: undefined, displayed: catalog }), null);
@@ -448,7 +452,7 @@ test('六类空态优先顺序与合并动作', () => {
   assert.deepEqual(dayEmptyToday, {
     key: 'day-empty-today',
     message: '周一没有记录到放送。',
-    detail: '今天还有 1 条更新。',
+    detail: '今天还有 1 次更新。',
     actions: [{ label: '回到今天', type: 'goto-today' }],
   });
 
@@ -492,29 +496,32 @@ test('六类空态优先顺序与合并动作', () => {
     actions: [{ label: '清除类型筛选', type: 'clear-genre' }],
   });
 
-  // 10) 搜索 + 类型无结果 → 仅一个“清除搜索与筛选”按钮（一次清两层）
+  // 10) 搜索 + 类型无结果 → 主按钮保留搜索只清类型，次按钮清空全部
+  const bothEmptyActions = [
+    { label: '清除类型，保留搜索', type: 'clear-genre' },
+    { label: '清空全部', type: 'clear-search-and-genre' },
+  ];
   const bothEmpty = getEmptyState(
     emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '药屋', genre: '奇幻' }),
   );
   assert.deepEqual(bothEmpty, {
     key: 'search-genre-empty',
     message: '没有找到同时符合「药屋」和「奇幻」的作品。',
-    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+    actions: bothEmptyActions,
   });
 
   // 11) 有结果时返回 null
   assert.equal(getEmptyState(emptyInput({ day: 6, todayWeekday: 6 })), null);
   assert.equal(getEmptyState(emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '药屋' })), null);
 
-  // 12) 设计 §5.6：关键词本身 0 命中但已选类型时，genreActive 仍优先，使用合并空态
-  //     与单一“清除搜索与筛选”动作（一次清两层），而不是“搜索无结果”
+  // 12) 关键词本身 0 命中但已选类型时，genreActive 仍优先使用合并双动作空态
   const keyMissWithGenre = getEmptyState(
     emptyInput({ day: 6, todayWeekday: 6, submittedQuery: '不存在的关键词', genre: '奇幻' }),
   );
   assert.deepEqual(keyMissWithGenre, {
     key: 'search-genre-empty',
     message: '没有找到同时符合「不存在的关键词」和「奇幻」的作品。',
-    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+    actions: bothEmptyActions,
   });
 
   // 纯函数：不修改输入
@@ -543,10 +550,13 @@ test('关键词 0 命中 + 类型：合并空态优先于搜索空态，clear-se
   assert.deepEqual(getEmptyState(input), {
     key: 'search-genre-empty',
     message: '没有找到同时符合「不存在的关键词」和「奇幻」的作品。',
-    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+    actions: [
+      { label: '清除类型，保留搜索', type: 'clear-genre' },
+      { label: '清空全部', type: 'clear-search-and-genre' },
+    ],
   });
 
-  // 单一动作一次清掉搜索与类型两层，回到按日模式且 day 不变
+  // 次动作一次清掉搜索与类型两层，回到按日模式且 day 不变
   const cleared = clearSearchAndGenre(state);
   assert.deepEqual([cleared.day, cleared.query, cleared.submittedQuery, cleared.genre], [6, '', '', '全部']);
   const clearedScope = deriveScope(items, cleared);
@@ -567,7 +577,7 @@ test('关键词 0 命中 + 类型：合并空态优先于搜索空态，clear-se
   assert.equal(state.genre, '奇幻');
 });
 
-test('全局提示只显示最高优先级 3/4/5/6 且 stale 文案三分支', () => {
+test('全局提示只显示最高优先级 3/4/5，去缓存措辞，手动刷新不弹横幅', () => {
   const baseMeta = {
     generatedAt: '2026-12-19T11:00:00.000Z', // 北京时间 2026.12.19 19:00
     isStale: false,
@@ -576,76 +586,65 @@ test('全局提示只显示最高优先级 3/4/5/6 且 stale 文案三分支', (
   };
   const err = { code: 'upstream_5xx', message: '数据源暂时不可用，请稍后再试。' };
   const idleRollover = { waiting: false, timedOut: false };
-  const p3Text = '缓存还属于上一周，且自动更新失败：数据源暂时不可用，请稍后再试。你看到的是 2026.12.19 19:00 的数据。';
-  const p5Text = '每天 04:00 的自动更新失败：数据源暂时不可用，请稍后再试。正在使用 2026.12.19 19:00 的数据。';
+  const p3Text = '本周新排期更新失败：数据源暂时不可用，请稍后再试，当前显示 12.19 19:00 的排期';
 
-  // 优先级 3：isStale && lastError；不叠加 5 / 6
-  const p3 = getGlobalNotice({
-    meta: { ...baseMeta, isStale: true, lastError: err },
-    refreshing: true,
-    modalOpen: false,
-    rollover: { waiting: true, timedOut: false },
-  });
-  assert.deepEqual(p3, { priority: 3, flag: '失败', text: p3Text });
-  assert.deepEqual(
-    getGlobalNotice({ meta: { ...baseMeta, isStale: true, lastError: { code: 'timeout', message: '数据源响应超时' } } }),
-    {
-      priority: 3,
-      flag: '失败',
-      text: '缓存还属于上一周，且自动更新失败：数据源响应超时。你看到的是 2026.12.19 19:00 的数据。',
-    },
-  );
-
-  // 优先级 4 三分支：等待/刷新中、超时、否则可点击更新
-  const staleMeta = { ...baseMeta, isStale: true };
-  assert.deepEqual(
-    getGlobalNotice({ meta: staleMeta, refreshing: false, modalOpen: true, rollover: { waiting: true, timedOut: false } }),
-    { priority: 4, flag: '注意', text: '缓存还属于上一周，正在载入本周数据…' },
-  );
-  assert.deepEqual(
-    getGlobalNotice({ meta: staleMeta, refreshing: true, modalOpen: false, rollover: idleRollover }),
-    { priority: 4, flag: '注意', text: '缓存还属于上一周，正在载入本周数据…' },
-  );
-  assert.deepEqual(
-    getGlobalNotice({ meta: staleMeta, refreshing: false, modalOpen: false, rollover: { waiting: false, timedOut: true } }),
-    { priority: 4, flag: '注意', text: '缓存还属于上一周，等待新数据超时，可点击更新数据。' },
-  );
-  assert.deepEqual(
-    getGlobalNotice({ meta: staleMeta, refreshing: false, modalOpen: false, rollover: idleRollover }),
-    { priority: 4, flag: '注意', text: '缓存还属于上一周，可点击更新数据。' },
-  );
-
-  // 优先级 5：!isStale && lastError；即使手动刷新进行中也不叠加 6
   assert.deepEqual(
     getGlobalNotice({
-      meta: { ...baseMeta, lastError: err },
+      meta: { ...baseMeta, isStale: true, lastError: err },
       refreshing: true,
-      modalOpen: false,
-      rollover: idleRollover,
+      rollover: { waiting: true, timedOut: false },
     }),
-    { priority: 5, flag: '失败', text: p5Text },
+    { priority: 3, flag: '失败', text: p3Text },
   );
-
-  // 优先级 6：refreshing && !modalOpen
   assert.deepEqual(
-    getGlobalNotice({ meta: baseMeta, refreshing: true, modalOpen: false, rollover: idleRollover }),
-    { priority: 6, flag: '注意', text: '正在更新数据，当前显示的是上次缓存。' },
-  );
-  assert.equal(
-    getGlobalNotice({ meta: baseMeta, refreshing: true, modalOpen: true, rollover: idleRollover }),
-    null,
+    getGlobalNotice({
+      meta: {
+        ...baseMeta,
+        isStale: true,
+        lastError: { code: 'timeout', message: '数据源响应超时，已保留上次缓存。' },
+      },
+    }),
+    { priority: 3, flag: '失败', text: '本周新排期更新失败：数据源响应超时，当前显示 12.19 19:00 的排期' },
   );
 
-  // 正常：无提示
-  assert.equal(
-    getGlobalNotice({ meta: baseMeta, refreshing: false, modalOpen: false, rollover: idleRollover }),
-    null,
+  const staleMeta = { ...baseMeta, isStale: true };
+  assert.deepEqual(
+    getGlobalNotice({ meta: staleMeta, refreshing: false, rollover: { waiting: true, timedOut: false } }),
+    { priority: 4, flag: '注意', text: '正在载入本周新排期，当前显示 12.19 19:00 的排期' },
   );
-  assert.equal(getGlobalNotice({ meta: null, refreshing: true, modalOpen: false }), null);
-  // 缺省 rollover 视作未等待未超时
-  assert.deepEqual(getGlobalNotice({ meta: staleMeta, refreshing: false, modalOpen: false }), {
+  assert.deepEqual(
+    getGlobalNotice({ meta: staleMeta, refreshing: true, rollover: idleRollover }),
+    { priority: 4, flag: '注意', text: '正在载入本周新排期，当前显示 12.19 19:00 的排期' },
+  );
+  assert.deepEqual(
+    getGlobalNotice({ meta: staleMeta, refreshing: false, rollover: { waiting: false, timedOut: true } }),
+    { priority: 4, flag: '注意', text: '本周新排期等待超时，当前显示 12.19 19:00 的排期' },
+  );
+  assert.deepEqual(getGlobalNotice({ meta: staleMeta, refreshing: false, rollover: idleRollover }), {
     priority: 4,
     flag: '注意',
-    text: '缓存还属于上一周，可点击更新数据。',
+    text: '本周新排期尚未就绪，当前显示 12.19 19:00 的排期',
   });
+  assert.deepEqual(getGlobalNotice({ meta: staleMeta, refreshing: false }), {
+    priority: 4,
+    flag: '注意',
+    text: '本周新排期尚未就绪，当前显示 12.19 19:00 的排期',
+  });
+
+  assert.deepEqual(
+    getGlobalNotice({ meta: { ...baseMeta, lastError: err }, refreshing: true, rollover: idleRollover }),
+    { priority: 5, flag: '注意', text: '自动刷新暂未成功，当前显示 12.19 19:00 的排期' },
+  );
+
+  assert.equal(getGlobalNotice({ meta: baseMeta, refreshing: true, modalOpen: false, rollover: idleRollover }), null);
+  assert.equal(getGlobalNotice({ meta: baseMeta, refreshing: true, modalOpen: true, rollover: idleRollover }), null);
+  assert.equal(getGlobalNotice({ meta: baseMeta, refreshing: false, rollover: idleRollover }), null);
+  assert.equal(getGlobalNotice({ meta: null, refreshing: true }), null);
+});
+
+test('cleanErrorMessage 去除缓存实现措辞与悬空标点', () => {
+  assert.equal(cleanErrorMessage('数据源响应超时，已保留上次缓存。'), '数据源响应超时');
+  assert.equal(cleanErrorMessage('管理口令不正确。'), '管理口令不正确');
+  assert.equal(cleanErrorMessage(''), '');
+  assert.equal(cleanErrorMessage(null), '');
 });

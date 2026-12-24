@@ -7,6 +7,7 @@ export interface CommandBarProps {
   theme: 'light' | 'dark';
   onToggleTheme(): void;
   refreshing: boolean;
+  cooldownSec: number;
   doneNonce: number;
   onOpenRefresh(): void;
 }
@@ -21,6 +22,7 @@ export function CommandBar({
   theme,
   onToggleTheme,
   refreshing,
+  cooldownSec,
   doneNonce,
   onOpenRefresh,
 }: CommandBarProps) {
@@ -38,7 +40,11 @@ export function CommandBar({
   }, [doneNonce]);
 
   const nextThemeLabel = theme === 'dark' ? '浅色' : '深色';
-  const nextThemeShort = theme === 'dark' ? '浅' : '深';
+  const refreshLabel = refreshing
+    ? '更新中…'
+    : cooldownSec > 0
+      ? `冷却 ${cooldownSec}s`
+      : '更新数据';
   // 单文件快照模式没有后端可更新，也没有站点根路径可跳转。
   const standalone = document.documentElement.dataset.standalone === 'true';
 
@@ -55,9 +61,8 @@ export function CommandBar({
       </a>
 
       <nav className="hoso-cmd-nav" aria-label="页面导航">
-        <a href="#rail">
+        <a href="#schedule">
           <span>本周放送</span>
-          <small lang="en">THIS WEEK</small>
         </a>
       </nav>
 
@@ -80,7 +85,7 @@ export function CommandBar({
             {nextThemeLabel}
           </span>
           <span className="hoso-theme-short" aria-hidden="true">
-            {nextThemeShort}
+            {nextThemeLabel}
           </span>
         </button>
 
@@ -88,16 +93,16 @@ export function CommandBar({
           <button
             type="button"
             className={`ef-btn hoso-cmd-btn hoso-refresh-btn${done ? ' is-done ef-done' : ''}`}
-            aria-label="更新数据"
+            aria-label={refreshLabel}
             aria-busy={refreshing}
-            disabled={refreshing}
+            disabled={refreshing || cooldownSec > 0}
             onClick={onOpenRefresh}
           >
             <span className="hoso-refresh-full" aria-hidden="true">
-              {refreshing ? '更新中' : '更新数据'}
+              {refreshLabel}
             </span>
             <span className="hoso-refresh-short" aria-hidden="true">
-              {refreshing ? '更新中' : '更新'}
+              {refreshing ? '更新中' : refreshLabel}
             </span>
           </button>
         )}

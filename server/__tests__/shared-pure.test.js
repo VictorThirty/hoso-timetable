@@ -7,6 +7,7 @@ import {
   getAiringStatus,
   pickNextUp,
   buildNextUpView,
+  buildNextQueue,
   getBoardProgress,
 } from '../../shared/airing.js';
 import {
@@ -406,12 +407,12 @@ test('countGenres 全周频次降序、并列字典序、同条去重', () => {
 });
 
 test('格式与详情外链回退', () => {
-  assert.equal(formatEpisode(null), '集数未定');
+  assert.equal(formatEpisode(null), '话数未定');
   assert.equal(formatEpisode(0), '第 0 话');
   assert.equal(formatEpisode(8), '第 8 话');
-  assert.equal(formatScore(null), '暂无评分');
-  assert.equal(formatScore(84), '84 / 100');
-  assert.equal(formatEpisode(undefined), '集数未定');
+  assert.equal(formatScore(null), '');
+  assert.equal(formatScore(84), '8.4');
+  assert.equal(formatEpisode(undefined), '话数未定');
   const links = buildDetailLinks({ siteUrl: 'https://anilist.co/anime/1', title: '药屋', bangumiUrl: null, officialSite: null });
   assert.equal(links.bangumi, 'https://bgm.tv/subject_search/%E8%8D%AF%E5%B1%8B?cat=2');
   assert.equal(links.bangumiIsSearch, true);
@@ -421,11 +422,11 @@ test('格式与详情外链回退', () => {
 
 test('日期、时钟、类型、时长与总话数格式', () => {
   assert.equal(formatEpisode(12), '第 12 话');
-  assert.equal(formatEpisode(Number.NaN), '集数未定');
-  assert.equal(formatScore(0), '0 / 100');
-  assert.equal(formatScore(100), '100 / 100');
-  assert.equal(formatScore(undefined), '暂无评分');
-  assert.equal(formatScore(Number.NaN), '暂无评分');
+  assert.equal(formatEpisode(Number.NaN), '话数未定');
+  assert.equal(formatScore(0), '0.0');
+  assert.equal(formatScore(100), '10.0');
+  assert.equal(formatScore(undefined), '');
+  assert.equal(formatScore(Number.NaN), '');
 
   assert.equal(formatDateDot('2026-12-19'), '2026.12.19');
   assert.equal(formatDateDot('2027-01-03'), '2027.01.03');
@@ -477,12 +478,12 @@ test('日期、时钟、类型、时长与总话数格式', () => {
   assert.equal(formatDuration(0), '未标注');
   assert.equal(formatDuration(-5), '未标注');
 
-  assert.equal(formatTotalEpisodes(12), '全 12 话');
-  assert.equal(formatTotalEpisodes(1), '全 1 话');
-  assert.equal(formatTotalEpisodes(null), '全话数未定');
-  assert.equal(formatTotalEpisodes(undefined), '全话数未定');
-  assert.equal(formatTotalEpisodes(0), '全话数未定');
-  assert.equal(formatTotalEpisodes(-1), '全话数未定');
+  assert.equal(formatTotalEpisodes(12), '共 12 话');
+  assert.equal(formatTotalEpisodes(1), '共 1 话');
+  assert.equal(formatTotalEpisodes(null), '话数未定');
+  assert.equal(formatTotalEpisodes(undefined), '话数未定');
+  assert.equal(formatTotalEpisodes(0), '话数未定');
+  assert.equal(formatTotalEpisodes(-1), '话数未定');
 });
 
 test('buildBangumiSearchUrl 与 buildDetailLinks 的 URL 白名单', () => {
@@ -540,4 +541,20 @@ test('buildBangumiSearchUrl 与 buildDetailLinks 的 URL 白名单', () => {
     bangumiIsSearch: false,
     official: null,
   });
+});
+
+test('buildNextQueue 跳过状态带主项并最多返回 5 条', () => {
+  const now = Date.parse('2026-12-19T10:00:00+08:00');
+  const futureItems = Array.from({ length: 8 }, (_, i) => ({
+    airingId: i + 1,
+    mediaId: i + 101,
+    airingAt: Math.floor(now / 1000) + (i + 1) * 3600,
+    episode: i + 1,
+  }));
+  const q = buildNextQueue(futureItems, now, 5);
+  assert.equal(q.mode, 'next');
+  assert.equal(q.primary?.airingId, 1);
+  assert.deepEqual(q.queue.map((it) => it.airingId), [2, 3, 4, 5, 6]);
+  assert.equal(q.futureCount, 8);
+  assert.deepEqual(buildNextQueue(futureItems, now + 20 * 3600 * 1000, 5).queue, []);
 });

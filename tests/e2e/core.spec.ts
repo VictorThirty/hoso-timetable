@@ -15,9 +15,29 @@ import {
  */
 
 const READY_NOW = FIXTURE_NOWS.ready;
-const rows = (page: Page) => page.locator('.sched-list .sched-row');
+const rows = (page: Page) => page.locator('#schedule > .sched-list .sched-row');
+
+/** 在线心跳 /api/presence 每 5s POST；gotoReady 会注册后优先的离线兜底 404，故用 init script 直接本地应答。 */
+async function mockPresence(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/presence')) {
+        return Promise.resolve(
+          new Response('{"ok":true}', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return originalFetch(input, init);
+    };
+  });
+}
 
 test('[P1] 首屏预算与完整首行', async ({ page }) => {
+  await mockPresence(page);
   const { body, metrics, consoleErrors } = await gotoReady(page, 'ready', READY_NOW);
   expect(body).not.toBeNull();
 
@@ -27,7 +47,7 @@ test('[P1] 首屏预算与完整首行', async ({ page }) => {
   expect(lcp!).toBeLessThanOrEqual(1500);
   expect(cls).toBeLessThanOrEqual(0.05);
 
-  // 不滚动时 h1、看板、七日轨、首条完整行可见
+  // 不滚动时 h1、状态带、七日轨、首条完整行可见
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).toHaveText('本周放送');
@@ -43,16 +63,23 @@ test('[P1] 首屏预算与完整首行', async ({ page }) => {
     expect(box!.y + box!.height, selector).toBeLessThanOrEqual(900);
   }
 
+  // 唯一隐藏 live region；body 文案不含「·」，可见「北京时间」只在顶栏一次
+  await expect(page.locator('[role="status"]')).toHaveCount(1);
+  const bodyText = await page.locator('body').innerText();
+  expect(bodyText).not.toContain('·');
+  expect(bodyText.split('北京时间')).toHaveLength(2);
+
   // 无横向溢出（Windows 经典滚动条 + scrollbar-gutter: stable 统一判定）
   await expectNoHorizontalOverflow(page);
   expect(consoleErrors).toEqual([]);
 });
 
 test('[P2] 七日轨切周三', async ({ page }) => {
+  await mockPresence(page);
   const { body } = await gotoReady(page, 'ready', READY_NOW);
   const group = page.getByRole('group', { name: '按星期筛选' });
-  const wednesday = group.getByRole('button', { name: '周三 12.16，13 条更新', exact: true });
-  const saturday = group.getByRole('button', { name: '周六 12.19，12 条更新，今天', exact: true });
+  const wednesday = group.getByRole('button', { name: '周三 12.16，13 次更新', exact: true });
+  const saturday = group.getByRole('button', { name: '周六 12.19，12 次更新，今天', exact: true });
   const scrollBefore = await page.evaluate(() => window.scrollY);
 
   await wednesday.click();
@@ -60,21 +87,27 @@ test('[P2] 七日轨切周三', async ({ page }) => {
   await expect(wednesday).toHaveAttribute('aria-pressed', 'true');
   await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.locator('#schedule-title')).toHaveText('周三更新');
+  await expect(page.locator('.hoso-sched-eyebrow')).toHaveText('// WED 12.16');
+  const wedItems = sortItems(body!.items).filter((item) => item.weekday === 3);
   const count = body!.meta.dayCounts[2];
   expect(count).toBe(13);
+  expect(wedItems).toHaveLength(count);
   await expect(rows(page)).toHaveCount(count);
+  // 按日模式 meta 不重复周X日期，改用行时间与当日条目序列核对归属
   for (let i = 0; i < count; i += 1) {
-    await expect(rows(page).nth(i).locator('.sched-meta')).toContainText('周三');
+    await expect(rows(page).nth(i).locator('.sched-time time')).toHaveText(wedItems[i].time);
+    await expect(rows(page).nth(i).locator('.sched-meta')).not.toContainText('12.16');
   }
   await expect(saturday.locator('.hoso-rail-today')).toHaveText('今日');
   await expect(page.locator('.hoso-app > [role="status"]')).toHaveText(
-    `已切换到周三，${count} 条更新`,
+    `已切换到周三，${count} 次更新`,
   );
   expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
   await expectNoHorizontalOverflow(page);
 });
 
 test('[P3] 中文 IME 搜索', async ({ page }) => {
+  await mockPresence(page);
   const { body } = await gotoReady(page, 'ready', READY_NOW);
   const input = page.locator('input[type="search"]');
   const title = page.locator('#schedule-title');
@@ -121,8 +154,9 @@ test('[P3] 中文 IME 搜索', async ({ page }) => {
   const hits = filterSearch(sortItems(body!.items), '药屋');
   expect(hits).toHaveLength(3);
   await expect(rows(page)).toHaveCount(hits.length);
-  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 当季');
-  // 顺序与 filterSearch 一致，每行带星期标签
+  await expect(page.locator('.hoso-sched-eyebrow')).toHaveText('// SEARCH');
+  await expect(page.locator('.hoso-sched-count')).toHaveText(/^本周 3 \/ 其他 \d+$/);
+  // 顺序与 filterSearch 一致，搜索模式每行 meta 带星期日期
   for (let i = 0; i < hits.length; i += 1) {
     await expect(rows(page).nth(i).locator('.sched-title')).toHaveText(hits[i].title);
     await expect(rows(page).nth(i).locator('.sched-meta')).toContainText(
@@ -137,13 +171,14 @@ test('[P3] 中文 IME 搜索', async ({ page }) => {
 });
 
 test('[P4] 搜索+类型一次清除两层', async ({ page }) => {
+  await mockPresence(page);
   await gotoReady(page, 'ready', READY_NOW);
   const input = page.locator('input[type="search"]');
   const title = page.locator('#schedule-title');
   const status = page.locator('.hoso-app > [role="status"]');
   const genres = page.getByRole('group', { name: '按类型筛选' });
   const rail = page.getByRole('group', { name: '按星期筛选' });
-  const saturday = rail.getByRole('button', { name: '周六 12.19，12 条更新，今天', exact: true });
+  const saturday = rail.getByRole('button', { name: '周六 12.19，12 次更新，今天', exact: true });
 
   // 有结果的搜索：'月下' 命中 3 条奇幻作品 → '奇幻' chip 可点
   await input.fill('月下');
@@ -156,12 +191,15 @@ test('[P4] 搜索+类型一次清除两层', async ({ page }) => {
   );
   await expect(rows(page)).toHaveCount(3);
 
-  // 关键词改为 0 命中：选中类型下的合并空态，只有一个按钮
+  // 关键词改为 0 命中：搜索+类型空态给出「清除类型，保留搜索」与「清空全部」两个动作，无结果行与表头
   await input.fill('月下不存在的续篇');
-  await expect(page.locator('.hoso-empty')).toHaveAttribute('data-empty-key', 'search-genre-empty');
-  const clearBoth = page.getByRole('button', { name: '清除搜索与筛选' });
+  const emptyBox = page.locator('.hoso-empty');
+  await expect(emptyBox).toHaveAttribute('data-empty-key', 'search-genre-empty');
+  await expect(emptyBox.locator('button')).toHaveCount(2);
+  await expect(emptyBox.getByRole('button', { name: '清除类型，保留搜索' })).toBeVisible();
+  const clearBoth = emptyBox.getByRole('button', { name: '清空全部' });
   await expect(clearBoth).toHaveCount(1);
-  await expect(page.locator('.hoso-empty button')).toHaveCount(1);
+  await expect(page.locator('#schedule > .sched-list')).toHaveCount(0);
   await clearBoth.click();
 
   // 一次操作：回到按日模式、genre='全部'、day 不变、播报含“已清除搜索与筛选”
@@ -174,20 +212,20 @@ test('[P4] 搜索+类型一次清除两层', async ({ page }) => {
   await expect(genres.locator('button[aria-pressed="true"]')).toHaveCount(1);
   await expect(saturday).toHaveAttribute('aria-pressed', 'true');
   await expect(rail.locator('button[aria-pressed="true"]')).toHaveCount(1);
-  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SAT / 2026.12.19');
-  await expect(status).toHaveText('已清除搜索与筛选，回到周六，12 条更新');
+  await expect(page.locator('.hoso-sched-eyebrow')).toHaveText('// SAT 12.19');
+  await expect(status).toHaveText('已清除搜索与筛选，回到周六，12 次更新');
   await expect(status).toContainText('已清除搜索与筛选');
   await expect(rows(page)).toHaveCount(12);
 
   // 另一条路径：无类型空态用“清除搜索”按钮退出
   await input.fill('不存在的作品');
   await expect(page.locator('.hoso-empty')).toHaveAttribute('data-empty-key', 'search-empty');
-  const clearSearch = page.getByRole('button', { name: '清除搜索' });
+  const clearSearch = page.locator('.hoso-empty').getByRole('button', { name: '清除搜索' });
   await expect(clearSearch).toHaveCount(1);
   await expect(page.locator('.hoso-empty button')).toHaveCount(1);
   await clearSearch.click();
   await expect(title).toHaveText('周六更新');
   await expect(rows(page)).toHaveCount(12);
-  await expect(status).toHaveText('已清除搜索，回到周六，12 条更新');
+  await expect(status).toHaveText('已清除搜索，回到周六，12 次更新');
   await expectNoHorizontalOverflow(page);
 });

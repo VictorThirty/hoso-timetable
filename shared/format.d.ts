@@ -37,7 +37,7 @@ export function formatGenreList(
 ): string;
 /** 正整数 → “24 分钟”；其余 → “未标注” */
 export function formatDuration(min: number | null | undefined): string;
-/** 正整数 → “全 12 话”；其余 → “全话数未定” */
+/** 正整数 → “共 12 话”；其余 → “话数未定” */
 export function formatTotalEpisodes(n: number | null | undefined): string;
 export function buildBangumiSearchUrl(title: string | null | undefined): string;
 export function buildDetailLinks(item: DetailLinkItem | null | undefined): DetailLinks;

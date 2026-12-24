@@ -6,24 +6,8 @@ export interface FollowButtonProps {
   className?: string;
 }
 
-/**
- * 追番切换按钮：独立 `<button>`，与 `.sched-row` 并列而非嵌套。
- * - aria-pressed 表达追番状态，aria-label 随状态切换为「追番：<标题>」/「取消追番：<标题>」；
- * - 视觉文案「追番」/「已追」；切角沿用 .ef-btn，尺寸与配色由 Task 3 样式补全。
- */
-export function FollowButton({
-  mediaId,
-  title,
-  following,
-  onToggle,
-  className,
-}: FollowButtonProps) {
-  const classes = [
-    'ef-btn',
-    'hoso-follow-btn',
-    following ? 'is-following' : '',
-    className ?? '',
-  ]
+export function FollowButton({ mediaId, title, following, onToggle, className }: FollowButtonProps) {
+  const classes = ['ef-btn', 'hoso-follow-btn', following ? 'is-following' : '', className ?? '']
     .filter(Boolean)
     .join(' ');
 
@@ -35,7 +19,16 @@ export function FollowButton({
       aria-label={`${following ? '取消追番' : '追番'}：${title}`}
       onClick={() => onToggle(mediaId)}
     >
-      {following ? '已追' : '追番'}
+      <svg className="hoso-follow-icon" aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square">
+        {following ? (
+          <path className="icon-check" d="M3 8.5l3.2 3.2L13 4.8" />
+        ) : (
+          <path className="icon-plus" d="M8 2.5v11M2.5 8h11" />
+        )}
+      </svg>
+      <span className="hoso-follow-label" aria-hidden="true">
+        {following ? '已追' : '追番'}
+      </span>
     </button>
   );
 }

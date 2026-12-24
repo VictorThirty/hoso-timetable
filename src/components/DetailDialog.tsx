@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnimationEvent, KeyboardEvent, MouseEvent, ReactNode, SyntheticEvent } from 'react';
 
-import { descriptionSourceLabel } from '../../shared/descriptions.js';
 import {
   buildDetailLinks,
   formatDateDot,
@@ -40,18 +39,6 @@ function prefersReducedMotion(): boolean {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
-}
-
-/** 仅接受带明确主机的 http(s) URL；无主机（如 https:///path）或非法 URL 一律拒绝。 */
-function safeSourceUrl(raw: string): string | null {
-  if (!/^https?:\/\/[^\s/]\S*$/i.test(raw)) return null;
-  try {
-    const parsed = new URL(raw);
-    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) return null;
-    return raw;
-  } catch {
-    return null;
-  }
 }
 
 interface DetailField {
@@ -165,11 +152,11 @@ export function DetailDialog({
     finishClose();
   };
 
-  // 目录条目没有任何排期字段：绝不调用 getAiringStatus，也不构造伪造播出时刻。
+  const hasAiring = 'airingAt' in item && typeof item.airingAt === 'number';
   let statusLabel = '';
   let statusClass = '';
-  let broadcastField: ReactNode = '本周无排期';
-  if ('airingAt' in item && typeof item.airingAt === 'number') {
+  let broadcastField: ReactNode = null;
+  if (hasAiring && 'airingAt' in item) {
     const status = getAiringStatus(item, nowMs);
     statusLabel = status.label;
     statusClass =
@@ -201,37 +188,28 @@ export function DetailDialog({
 
   const seasonText = item.premiereSeason
     ? `${item.premiereYear ? `${item.premiereYear} ` : ''}${SEASON_ZH[item.premiereSeason] ?? item.premiereSeason}`
-    : '未标注';
-  const startDateText = formatDateDot(item.startDate) || '未标注';
-  const genreText = item.genres.length > 0 ? item.genres.join(' / ') : '未标注';
-  const studioText = item.studios.length > 0 ? item.studios.join(' / ') : '未标注';
+    : '';
+  const startDateText = formatDateDot(item.startDate);
+  const studioText = Array.isArray(item.studios) && item.studios.length > 0 ? item.studios.join(' / ') : '';
+  const genres = Array.isArray(item.genres) ? item.genres.filter((g) => typeof g === 'string' && g.trim() !== '') : [];
+  const scoreText = item.averageScore !== null ? formatScore(item.averageScore) : '';
+  const episodesText = item.episodes !== null && item.episodes > 0 ? formatTotalEpisodes(item.episodes) : '';
+  const durationText = item.duration !== null && item.duration > 0 ? formatDuration(item.duration) : '';
+
   const descriptionZh = typeof item.descriptionZh === 'string' ? item.descriptionZh.trim() : '';
   const descriptionEn = typeof item.description === 'string' ? item.description.trim() : '';
-  const descriptionText = descriptionZh || descriptionEn || '暂无简介。';
+  const descriptionText = descriptionZh || descriptionEn;
   const hasEnglishOriginal = descriptionZh !== '' && descriptionEn !== '';
-  const showMissingZh = descriptionZh === '' && descriptionEn !== '';
-  const sourceLabel = descriptionZh ? descriptionSourceLabel(item.descriptionSource) : '';
-  const sourceUrlRaw = typeof item.descriptionSourceUrl === 'string' ? item.descriptionSourceUrl.trim() : '';
-  const sourceUrl = safeSourceUrl(sourceUrlRaw);
   const aliases = Array.isArray(item.aliases) ? item.aliases.filter((alias) => alias.trim() !== '') : [];
 
-  const fields: DetailField[] = [
-    {
-      label: '本周播出时间',
-      value: broadcastField,
-    },
-    {
-      label: '状态',
-      value: <span className={`ef-state${statusClass}`}>{statusLabel}</span>,
-    },
-    { label: '评分', value: formatScore(item.averageScore) },
-    { label: '总话数', value: formatTotalEpisodes(item.episodes) },
-    { label: '单集时长', value: formatDuration(item.duration) },
-    { label: '类型', value: genreText },
-    { label: '制作公司', value: studioText },
-    { label: '开播季', value: seasonText },
-    { label: '开播日', value: startDateText },
-  ];
+  const fields: DetailField[] = [];
+  if (broadcastField) fields.push({ label: '本周播出时间', value: broadcastField });
+  if (statusLabel) fields.push({ label: '状态', value: <span className={`ef-state${statusClass}`}>{statusLabel}</span> });
+  if (scoreText) fields.push({ label: '评分', value: scoreText });
+  if (episodesText) fields.push({ label: '总话数', value: episodesText });
+  if (durationText) fields.push({ label: '单集时长', value: durationText });
+  if (seasonText) fields.push({ label: '开播季', value: seasonText });
+  if (startDateText) fields.push({ label: '开播日', value: startDateText });
 
   const links = buildDetailLinks(item);
   const dialogClass = `ef-dialog hoso-dialog detail-dialog${closing ? ' is-closing' : ''}`;
@@ -249,9 +227,7 @@ export function DetailDialog({
         <div className="detail-head">
           <p className="ef-eyebrow detail-eyebrow">
             <span aria-hidden="true">// </span>
-            <span lang="en">ANIME FILE</span>
-            <span aria-hidden="true"> / </span>
-            <span>#{item.mediaId}</span>
+            <span lang="en">DETAILS</span>
           </p>
           <button
             ref={closeBtnRef}
@@ -283,6 +259,22 @@ export function DetailDialog({
                 {romajiTitle}
               </p>
             ) : null}
+            {studioText ? (
+              <p className="detail-studios">
+                <span className="detail-studios-label">制作</span>
+                {studioText}
+              </p>
+            ) : null}
+            {genres.length > 0 ? (
+              <ul className="detail-genre-tags" aria-label="作品类型">
+                {genres.map((genre) => (
+                  <li className="detail-genre-tag ef-field" key={genre}>
+                    {genre}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {!hasAiring ? <p className="detail-sched-note">本周无排期</p> : null}
             <div className="ef-tri detail-tri" aria-hidden="true">
               <i />
               <i />
@@ -306,36 +298,20 @@ export function DetailDialog({
             </p>
           ) : null}
 
-          <div className="detail-desc">
-            <p className="detail-inline-label">简介</p>
-            {showMissingZh ? <p className="detail-desc-note">暂无中文简介</p> : null}
-            <p className="detail-desc-text">{descriptionText}</p>
-            {hasEnglishOriginal ? (
-              <details className="detail-desc-original">
-                <summary className="detail-desc-original-summary">查看英文原文</summary>
-                <p className="detail-desc-original-text" lang="en">
-                  {descriptionEn}
-                </p>
-              </details>
-            ) : null}
-            {descriptionZh && sourceLabel ? (
-              <p className="detail-desc-source">
-                简介来源：
-                {sourceUrl ? (
-                  <a
-                    className="detail-desc-source-link"
-                    href={sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {sourceLabel}
-                  </a>
-                ) : (
-                  sourceLabel
-                )}
-              </p>
-            ) : null}
-          </div>
+          {descriptionText ? (
+            <div className="detail-desc">
+              <p className="detail-inline-label">简介</p>
+              <p className="detail-desc-text">{descriptionText}</p>
+              {hasEnglishOriginal ? (
+                <details className="detail-desc-original">
+                  <summary className="detail-desc-original-summary">查看英文原文</summary>
+                  <p className="detail-desc-original-text" lang="en">
+                    {descriptionEn}
+                  </p>
+                </details>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="ef-actions detail-actions">
             <FollowButton
@@ -365,9 +341,6 @@ export function DetailDialog({
                 官方网站
               </a>
             ) : null}
-            <button type="button" className="ef-btn detail-close-btn" onClick={requestClose}>
-              关闭
-            </button>
           </div>
         </div>
       </div>

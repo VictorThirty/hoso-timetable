@@ -6,6 +6,7 @@ import {
   makeScheduleDoc as makeScheduleDocRaw,
 } from '../../test/fixtures/schedule-fixtures.js';
 import type { ScheduleResponse } from '../../src/types';
+import { expectNoHorizontalOverflow } from './helpers';
 
 // 夹具 JS 工厂的 nowIso 默认参数会被 TS 推断为单一字面量；E2E 需要任意 nowIso，故收窄为显式签名。
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -17,11 +18,12 @@ const makeRuntimeBody = makeRuntimeBodyRaw as (
 
 /**
  * Task 11 追番 E2E（全部离线：page.route 拦截 /api/schedule，夹具仅测试数据）。
- * - [T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/计数/下次播出时间话数
- * - [T11-FOLLOW-SYNC] 详情弹窗与首页/侧栏三处实时同步，取消后同时恢复
+ * - [T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/计数/下次播出时间话数、图标与 hover「取消」
+ * - [T11-FOLLOW-SYNC] 详情弹窗与首页/侧栏三处实时同步，取消后同时恢复；右上角 .detail-close 关闭
  * - [T11-FOLLOW-PERSIST] 刷新后保留（localStorage['hoso-follows']），非法值静默降级
- * - [T11-FOLLOW-NO-PENDING] 已追但本周无排期或全部已播排在末尾标「本周无待播」，「作品 #<id>」兜底仍可取消
+ * - [T11-FOLLOW-NO-PENDING] 已追但本周无排期或全部已播排在末尾标「本周无待播」，「未收录作品」兜底仍可取消
  * - [T11-FOLLOW-A11Y] 390/720/1440 无横向溢出、按钮 ≥44px、.sched-row 内不嵌套 button、键盘可操作
+ * - [T11-FOLLOW-LAYOUT] ≤900 窄屏空追番不渲染 #follows、有追番 #follows 唯一且位于列表上方（900↔901 不双挂载）
  * - [T11-FOLLOW-STICKY] 宽屏滚动时 #next/#follows/#data 三个面板两两不重叠
  */
 
@@ -33,7 +35,7 @@ const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   'base64',
 );
-const EMPTY_COPY = '还没有追番，点击放送行右侧「追番」即可加入';
+const EMPTY_COPY = '还没有追番';
 
 function json(route: Route, status: number, body: unknown): Promise<void> {
   return route.fulfill({
@@ -54,6 +56,7 @@ async function mockCovers(page: Page): Promise<void> {
 async function openFixed(page: Page, nowIso: string, body: unknown): Promise<void> {
   await mockCovers(page);
   await page.clock.setFixedTime(new Date(nowIso));
+  await page.route('**/api/presence', async (route) => json(route, 200, {}));
   await page.route(GET_PATTERN, async (route) => {
     if (route.request().method() === 'GET') await json(route, 200, body);
     else await route.fulfill({ status: 405, body: '' });
@@ -92,30 +95,6 @@ function saturdayIndex(body: ScheduleResponse, mediaId: number): number {
   return index;
 }
 
-/** 无横向溢出：文档滚动宽度与可见元素边界均不越出视口（同 t09-list 约定）。 */
-async function expectNoHorizontalOverflow(page: Page): Promise<void> {
-  const result = await page.evaluate(() => {
-    const vw = window.innerWidth;
-    const doc = document.documentElement;
-    const offenders: string[] = [];
-    for (const el of Array.from(document.querySelectorAll('main *, footer *, header *'))) {
-      if (el.closest('.hoso-sr-only')) continue;
-      const rect = el.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) continue;
-      if (rect.right > vw + 0.5 || rect.left < -0.5) {
-        const cls = (el.getAttribute('class') ?? '').split(' ')[0];
-        offenders.push(`${el.tagName}.${cls}@${Math.round(rect.left)}-${Math.round(rect.right)}`);
-      }
-    }
-    return {
-      scrollOk: doc.scrollWidth <= vw + 0.5 && document.body.scrollWidth <= vw + 0.5,
-      offenders: offenders.slice(0, 12),
-    };
-  });
-  expect(result.offenders).toEqual([]);
-  expect(result.scrollOk).toBe(true);
-}
-
 test('[T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/计数/下次播出时间话数', async ({
   page,
 }) => {
@@ -140,11 +119,19 @@ test('[T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/�
   await expect(panel.locator('.hoso-follow-empty')).toHaveText(EMPTY_COPY);
   await expect(panel.locator('.hoso-follow-list')).toHaveCount(0);
 
-  // 行尾按钮与 .sched-row 并列；初始态「追番」/ aria-pressed=false
+  await expect(page.locator('#follows')).toHaveCount(1);
+  await expect(page.locator('#follows-title')).toHaveCount(1);
+
+  // 行尾按钮与 .sched-row 并列；SVG 图标 + label；初始态「追番」/ aria-pressed=false
   const btn = rowFollow(page, index);
   await expect(btn).toHaveText('追番');
   await expect(btn).toHaveAttribute('aria-pressed', 'false');
   await expect(btn).toHaveAttribute('aria-label', `追番：${target.title}`);
+  await expect(btn.locator('svg.hoso-follow-icon')).toHaveCount(1);
+  await expect(btn.locator('svg.hoso-follow-icon path.icon-plus')).toHaveCount(1);
+  await expect(btn.locator('.hoso-follow-label')).toHaveText('追番');
+  await expect(btn.locator('.hoso-follow-label')).toHaveAttribute('aria-hidden', 'true');
+  expect(Math.abs((await btn.boundingBox())!.width - 84)).toBeLessThan(1);
   expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBeNull();
 
   await btn.click();
@@ -152,7 +139,20 @@ test('[T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/�
   await expect(btn).toHaveAttribute('aria-pressed', 'true');
   await expect(btn).toHaveAttribute('aria-label', `取消追番：${target.title}`);
   await expect(btn).toHaveClass(/is-following/);
+  await expect(btn.locator('svg.hoso-follow-icon path.icon-check')).toHaveCount(1);
+  await expect(btn.locator('.hoso-follow-label')).toHaveText('已追');
   expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[810076]');
+
+  // 已追按钮 hover：label 字号压为 0、::after 视觉显示「取消」，DOM textContent 仍为「已追」
+  await btn.hover();
+  const hoverLabel = await btn.locator('.hoso-follow-label').evaluate((el) => ({
+    fontSize: getComputedStyle(el).fontSize,
+    afterContent: getComputedStyle(el, '::after').content,
+  }));
+  expect(hoverLabel.fontSize).toBe('0px');
+  expect(hoverLabel.afterContent).toContain('取消');
+  await expect(btn).toHaveText('已追');
+  await page.mouse.move(0, 0);
 
   // 侧栏同步：计数 1、按 mediaId 去重展示中文标题与北京时间下次播出时间/话数
   await expect(panel.locator('.hoso-side-count')).toHaveText('已追 1 部');
@@ -163,8 +163,10 @@ test('[T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/�
   await expect(listItems.nth(0).locator('.hoso-follow-meta')).toHaveText('12.19 周六 19:30 / 第 2 话');
   const cancel = listItems.nth(0).locator('.hoso-follow-cancel');
   await expect(cancel).toHaveText('已追');
+  await expect(cancel.locator('.hoso-follow-label')).toHaveText('已追');
   await expect(cancel).toHaveAttribute('aria-pressed', 'true');
   await expect(cancel).toHaveAttribute('aria-label', `取消追番：${target.title}`);
+  expect(Math.abs((await cancel.boundingBox())!.width - 84)).toBeLessThan(1);
 
   // 侧栏内取消：三处恢复空态
   await cancel.click();
@@ -208,12 +210,17 @@ test('[T11-FOLLOW-SYNC] 详情弹窗开关与首页/侧栏同步，取消后三�
   await expect(panel.locator('.hoso-follow-empty')).toHaveText(EMPTY_COPY);
   expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[]');
 
-  // 弹窗内重新加入 → 关闭弹窗 → 侧栏详情入口打开同一作品
+  // 弹窗内重新加入 → 右上角 .detail-close 关闭（底部 .detail-actions 不再有「关闭」按钮）
   await detailBtn.click();
   await expect(detailBtn).toHaveText('已追');
+  await expect(detailBtn.locator('svg.hoso-follow-icon')).toHaveCount(1);
+  await expect(detailBtn.locator('.hoso-follow-label')).toHaveText('已追');
   await expect(rowBtn).toHaveText('已追');
   await expect(panel.locator('.hoso-side-count')).toHaveText('已追 1 部');
-  await dialog.locator('.detail-actions').getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(dialog.locator('.detail-actions').getByRole('button', { name: '关闭', exact: true })).toHaveCount(0);
+  const closeBtn = dialog.locator('.detail-close');
+  await expect(closeBtn).toHaveAttribute('aria-label', '关闭详情');
+  await closeBtn.click();
   await expect(dialog).toHaveCount(0);
 
   const openEntry = panel.locator('.hoso-follow-open');
@@ -289,7 +296,7 @@ test('[T11-FOLLOW-PERSIST] 刷新页面后追番记录仍在（hoso-follows）�
   expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[810001]');
 });
 
-test('[T11-FOLLOW-NO-PENDING] 已追但本周无排期/全部已播排在末尾标「本周无待播」，「作品 #<id>」仍可取消', async ({
+test('[T11-FOLLOW-NO-PENDING] 已追但本周无排期/全部已播排在末尾标「本周无待播」，「未收录作品」仍可取消', async ({
   page,
 }) => {
   const body = readyBody();
@@ -318,14 +325,15 @@ test('[T11-FOLLOW-NO-PENDING] 已追但本周无排期/全部已播排在末尾�
   await expect(listItems.nth(1).locator('.hoso-follow-meta')).toHaveText('本周无待播');
   await expect(listItems.nth(2).locator('.hoso-follow-title')).toHaveText(multiEnded.title);
   await expect(listItems.nth(2).locator('.hoso-follow-meta')).toHaveText('本周无待播');
-  await expect(listItems.nth(3).locator('.hoso-follow-title')).toHaveText('作品 #999999');
+  await expect(listItems.nth(3).locator('.hoso-follow-title')).toHaveText('未收录作品');
   await expect(listItems.nth(3).locator('.hoso-follow-meta')).toHaveText('本周无待播');
   await expect(listItems.nth(3).locator('.hoso-follow-open.is-static')).toHaveCount(1);
   await expect(listItems.nth(3).locator('button.hoso-follow-open')).toHaveCount(0);
 
-  // 「作品 #999999」兜底标题行可取消
+  // 「未收录作品」兜底标题行可取消
   const fallbackCancel = listItems.nth(3).locator('.hoso-follow-cancel');
-  await expect(fallbackCancel).toHaveAttribute('aria-label', '取消追番：作品 #999999');
+  await expect(fallbackCancel).toHaveAttribute('aria-label', '取消追番：未收录作品');
+  await expect(fallbackCancel).toHaveText('已追');
   await fallbackCancel.click();
   await expect(panel.locator('.hoso-side-count')).toHaveText('已追 3 部');
   await expect(listItems).toHaveCount(3);
@@ -383,6 +391,13 @@ test('[T11-FOLLOW-A11Y] 390/720/1440 无横向溢出、按钮 ≥44px、.sched-r
       expect(box.width, `${box.cls} 宽度 @${width}`).toBeGreaterThanOrEqual(44);
       expect(box.height, `${box.cls} 高度 @${width}`).toBeGreaterThanOrEqual(44);
     }
+    const followWidths = await page.locator('.sched-follow-btn').evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().width),
+    );
+    const expectedWidth = width <= 720 ? 73.6 : 84;
+    for (const w of followWidths) {
+      expect(Math.abs(w - expectedWidth), `行尾追番按钮宽度 @${width}`).toBeLessThan(1);
+    }
   }
 
   // 键盘：Tab 从 .sched-row 到并列追番按钮，focus 环可见，Enter/Space 切换
@@ -414,6 +429,114 @@ test('[T11-FOLLOW-A11Y] 390/720/1440 无横向溢出、按钮 ≥44px、.sched-r
   await expect(cancel).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 1 部');
+});
+
+test('[T11-FOLLOW-LAYOUT] 窄屏 #follows 位置/唯一性规则与 768 侧栏 2 列、Tab 顺序在列表前', async ({ page }) => {
+  const body = readyBody();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openFixed(page, FIXTURE_NOWS.ready, body);
+
+  // ≤900 且 0 追番：全 DOM 无 #follows，侧栏只剩 #next 与 #data
+  for (const width of [375, 768, 900]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(followPanel(page)).toHaveCount(0);
+    await expect(page.locator('#follows-title')).toHaveCount(0);
+    expect(
+      await page.locator('aside.hoso-aside > section').evaluateAll((els) => els.map((el) => el.id)),
+    ).toEqual(['next', 'data']);
+    if (width === 768) {
+      const asideCols = await page
+        .locator('.hoso-aside')
+        .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length);
+      expect(asideCols).toBe(2);
+      await expect(page.locator('aside.hoso-aside > section')).toHaveCount(2);
+    }
+  }
+
+  // 900px 有追番：唯一 #follows 在列表上方 .hoso-follow-top（#schedule 之前），侧栏不再渲染
+  await rowFollow(page, saturdayIndex(body, 810076)).click();
+  const topPanel = page.locator('.hoso-follow-top #follows');
+  await expect(topPanel).toHaveCount(1);
+  await expect(followPanel(page)).toHaveCount(1);
+  await expect(page.locator('#follows-title')).toHaveCount(1);
+  await expect(page.locator('.hoso-aside #follows')).toHaveCount(0);
+  await expect(page.locator('aside.hoso-aside > section')).toHaveCount(2);
+  await expect(topPanel.locator('.hoso-side-count')).toHaveText('已追 1 部');
+  const placement = await page.evaluate(() => {
+    const panel = document.querySelector('.hoso-follow-top');
+    const schedule = document.getElementById('schedule');
+    return Boolean(
+      panel && schedule && (panel.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING),
+    );
+  });
+  expect(placement).toBe(true);
+  await expectNoHorizontalOverflow(page);
+
+  // Tab 顺序：从七日轨最后一个按钮向后 Tab，先进入 #follows 而不是 #schedule；DOM Tab 停靠点也连续且先于列表行
+  await page.locator('.hoso-rail-day').last().focus();
+  await expect(page.locator('.hoso-rail-day').last()).toBeFocused();
+  let enteredFollows = false;
+  let reachedScheduleFirst = false;
+  for (let i = 0; i < 20; i += 1) {
+    await page.keyboard.press('Tab');
+    const where = await page.evaluate(() => {
+      const active = document.activeElement;
+      if (!active) return 'other';
+      if (active.closest('#follows')) return 'follows';
+      if (active.closest('#schedule')) return 'schedule';
+      return 'other';
+    });
+    if (where === 'follows') {
+      enteredFollows = true;
+      break;
+    }
+    if (where === 'schedule') {
+      reachedScheduleFirst = true;
+      break;
+    }
+  }
+  expect(reachedScheduleFirst).toBe(false);
+  expect(enteredFollows).toBe(true);
+
+  const tabMetrics = await page.evaluate(() => {
+    const els = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+    const panelIdxs = els.map((el, i) => (el.closest('#follows') ? i : -1)).filter((i) => i >= 0);
+    const firstRowIdx = els.findIndex((el) => el.classList.contains('sched-row'));
+    return {
+      count: panelIdxs.length,
+      firstPanelIdx: panelIdxs[0] ?? -1,
+      firstRowIdx,
+      contiguous: panelIdxs.every((v, i) => v === panelIdxs[0] + i),
+    };
+  });
+  expect(tabMetrics.count).toBe(2); // 详情入口按钮 + 取消追番按钮
+  expect(tabMetrics.firstPanelIdx).toBeGreaterThanOrEqual(0);
+  expect(tabMetrics.firstPanelIdx).toBeLessThan(tabMetrics.firstRowIdx);
+  expect(tabMetrics.contiguous).toBe(true);
+
+  // 900 → 901 → 900：任一时刻只有一个 #follows 和 #follows-title，跨断点换位无双挂载
+  await page.setViewportSize({ width: 901, height: 900 });
+  await expect(followPanel(page)).toHaveCount(1);
+  await expect(page.locator('#follows-title')).toHaveCount(1);
+  await expect(page.locator('.hoso-follow-top')).toHaveCount(0);
+  await expect(page.locator('aside.hoso-aside #follows')).toHaveCount(1);
+  expect(
+    await page.locator('aside.hoso-aside > section').evaluateAll((els) => els.map((el) => el.id)),
+  ).toEqual(['next', 'follows', 'data']);
+
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(followPanel(page)).toHaveCount(1);
+  await expect(page.locator('#follows-title')).toHaveCount(1);
+  await expect(topPanel).toHaveCount(1);
+  await expect(page.locator('.hoso-aside #follows')).toHaveCount(0);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(topPanel).toHaveCount(1);
+  await expectNoHorizontalOverflow(page);
 });
 
 test('[T11-FOLLOW-STICKY] 宽屏滚动时 #next/#follows/#data 三个面板两两不重叠', async ({ page }) => {

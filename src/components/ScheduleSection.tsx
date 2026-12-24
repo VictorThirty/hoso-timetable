@@ -1,4 +1,4 @@
-import { formatDateDot } from '../../shared/format.js';
+import { formatShortDate } from '../../shared/format.js';
 import type { CatalogItem, ScheduleItem, WeekDay, Weekday } from '../types';
 import { CatalogRow } from './CatalogRow';
 import { GenreFilter } from './GenreFilter';
@@ -64,11 +64,11 @@ export function ScheduleSection({
 }: ScheduleSectionProps) {
   const selected = weekDays.find((entry) => entry.weekday === day) ?? weekDays[0] ?? null;
   const heading = searchMode ? '搜索结果' : selected ? `${selected.zh}更新` : '放送列表';
-  const subText = searchMode
-    ? '搜索范围为当季作品目录；点击任意日期退出搜索'
-    : '均为北京时间 / 点击任意一行查看详情';
   const scopeKey = `${searchMode ? `q:${submittedQuery}` : `d:${day}`}|g:${genre}`;
   const hasRows = displayed.length > 0;
+  const countLabel = searchMode
+    ? `本周 ${displayed.length} / 其他 ${catalogDisplayed.length}`
+    : `${displayed.length} 次`;
 
   return (
     <section id="schedule" className="hoso-schedule" aria-labelledby="schedule-title">
@@ -77,16 +77,12 @@ export function ScheduleSection({
           <p className="ef-eyebrow hoso-sched-eyebrow">
             <span aria-hidden="true">// </span>
             {searchMode ? (
-              <>
-                <span lang="en">SEARCH</span>
-                <span aria-hidden="true"> / </span>
-                <span>当季</span>
-              </>
+              <span lang="en">SEARCH</span>
             ) : selected ? (
               <>
                 <span lang="en">{selected.en}</span>
-                <span aria-hidden="true"> / </span>
-                <span>{formatDateDot(selected.date)}</span>
+                <span aria-hidden="true"> </span>
+                <span lang="en">{formatShortDate(selected.date)}</span>
               </>
             ) : null}
           </p>
@@ -94,9 +90,8 @@ export function ScheduleSection({
             <h2 id="schedule-title" className="hoso-sched-h2" tabIndex={-1}>
               {heading}
             </h2>
-            <span className="hoso-sched-count ef-field">{displayed.length} 条</span>
+            <span className="hoso-sched-count ef-field">{countLabel}</span>
           </div>
-          <p className="hoso-sched-sub">{subText}</p>
         </div>
 
         <div className="hoso-sched-search">
@@ -132,6 +127,7 @@ export function ScheduleSection({
                 item={item}
                 nowMs={nowMs}
                 priority={index === 0}
+                searchMode={searchMode}
                 following={followedIds.has(item.mediaId)}
                 onToggleFollow={onToggleFollow}
                 onOpen={onOpenDetail}
@@ -149,7 +145,7 @@ export function ScheduleSection({
               <span lang="en">SEASON CATALOG</span>
             </p>
             <h3 id="catalog-group-title" className="hoso-catalog-title">
-              本季其他作品 · 本周无排期（{catalogDisplayed.length} 部）
+              本周无排期（{catalogDisplayed.length} 部）
             </h3>
           </div>
           <ul className="sched-list">

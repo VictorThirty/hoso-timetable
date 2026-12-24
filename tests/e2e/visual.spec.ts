@@ -9,9 +9,6 @@ import {
   SCREENSHOT_DIR,
   expectNoHorizontalOverflow,
   gotoReady,
-  json,
-  makeBody,
-  mockRefresh,
   openDetailByKeyboard,
 } from './helpers';
 
@@ -142,12 +139,33 @@ test('[P15] 三档响应式与弹窗边界', async ({ page }) => {
       expect(inputFont).toBeGreaterThanOrEqual(16);
       const titleStyle = await rows(page).first().locator('.sched-title').evaluate((el) => {
         const cs = getComputedStyle(el);
-        return { wrap: cs.overflowWrap, width: el.getBoundingClientRect().width, scrollWidth: el.scrollWidth };
+        return {
+          whiteSpace: cs.whiteSpace,
+          overflowX: cs.overflowX,
+          textOverflow: cs.textOverflow,
+          wrap: cs.overflowWrap,
+          width: el.getBoundingClientRect().width,
+          scrollWidth: el.scrollWidth,
+        };
       });
-      expect(['anywhere', 'break-word']).toContain(titleStyle.wrap);
-      expect(titleStyle.scrollWidth).toBeLessThanOrEqual(titleStyle.width + 1);
+      // 单行省略：nowrap + hidden + ellipsis；长标题自身 scrollWidth>clientWidth 属正常截断，页面整体不得横向溢出
+      expect(titleStyle.whiteSpace).toBe('nowrap');
+      expect(titleStyle.overflowX).toBe('hidden');
+      expect(titleStyle.textOverflow).toBe('ellipsis');
+      expect(titleStyle.wrap).not.toBe('anywhere');
+      expect(titleStyle.width).toBeLessThanOrEqual(vp.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 0.5)).toBe(true);
+      // 紧凑七日卡：CSS min-height 92px（移动端），且 MON 英文缩写与「N 次」仍可见；无可见「七天放送」标题
+      const railMinH = await days.first().evaluate((el) => parseFloat(getComputedStyle(el).minHeight));
+      expect(railMinH).toBe(92);
+      await expect(days.first().locator('.hoso-rail-en')).toHaveText('MON');
+      await expect(days.first().locator('.hoso-rail-en')).toBeVisible();
+      await expect(days.first().locator('.hoso-rail-unit')).toBeVisible();
+      await expect(page.locator('#rail-title')).toHaveClass(/hoso-sr-only/);
       expect(await genres.evaluate((el) => getComputedStyle(el).flexWrap)).toBe('wrap');
       expect(await page.locator('.hoso-aside').evaluate((el) => getComputedStyle(el).position)).not.toBe('sticky');
+      // 0 追番窄屏不渲染 #follows，侧栏仅 #next/#data 两块
+      expect(await page.locator('aside.hoso-aside > section').evaluateAll((els) => els.map((el) => el.id))).toEqual(['next', 'data']);
     } else if (vp.width === 768) {
       // 721–900：仍是桌面四列行、侧栏非 sticky 且在列表后、chips 可换行
       const inner = await rows(page).first().locator('.sched-row-inner').evaluate((el) => {
@@ -161,15 +179,32 @@ test('[P15] 三档响应式与弹窗边界', async ({ page }) => {
       // 结果区单列：侧栏整体落在列表之后（其内部两块并排）
       expect(await page.locator('.hoso-results').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
       expect(await aside.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(2);
+      expect(await aside.locator('> section').evaluateAll((els) => els.map((el) => el.id))).toEqual(['next', 'data']);
       expect((await aside.boundingBox())!.y).toBeGreaterThan((await page.locator('.sched-list').boundingBox())!.y);
       expect(await genres.evaluate((el) => getComputedStyle(el).flexWrap)).toBe('wrap');
     } else {
-      // ≥901：侧栏 sticky
+      // ≥901：侧栏 sticky + 紧凑首屏：看板紧凑、七日卡 min-height 88px、首屏前 3 行条目完整落在 900px 视口内
       expect(await page.locator('.hoso-aside').evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
       const inner = await rows(page).first().locator('.sched-row-inner').evaluate((el) =>
         getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length,
       );
       expect(inner).toBe(4);
+      const compact = await page.evaluate(() => {
+        const board = document.querySelector('.hoso-board')!.getBoundingClientRect();
+        const firstRail = document.querySelector('.hoso-rail-day') as HTMLElement;
+        const items = Array.from(document.querySelectorAll('.sched-item')).slice(0, 3).map((el) => el.getBoundingClientRect());
+        return {
+          boardHeight: board.height,
+          railMinH: parseFloat(getComputedStyle(firstRail).minHeight),
+          firstTop: items[0]?.top ?? Infinity,
+          lastBottom: items[items.length - 1]?.bottom ?? Infinity,
+          innerHeight: window.innerHeight,
+        };
+      });
+      expect(compact.boardHeight).toBeLessThan(110);
+      expect(compact.railMinH).toBe(88);
+      expect(compact.firstTop).toBeLessThan(560);
+      expect(compact.lastBottom).toBeLessThanOrEqual(compact.innerHeight);
     }
   }
 
@@ -196,31 +231,33 @@ test('[P15] 三档响应式与弹窗边界', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 
-  // ---------- 更新弹窗 640 / 641 / 719 / 720 ----------
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await mockRefresh(page, async (route) => {
-    await gate;
-    await json(route, 200, makeBody('ready', READY_NOW));
-  });
-  await page.locator('header').getByRole('button', { name: '更新数据' }).click();
-  const refreshDialog = page.locator('dialog.refresh-dialog');
+  // ---------- 更新弹窗 640 / 641 / 719 / 720（authRequired=true 走口令弹窗稳定打开，无冷却） ----------
+  // 正常后台刷新不再弹窗；用独立页面避免改动本页 route/时钟与状态。
+  const refreshPage = await page.context().newPage();
+  await gotoReady(refreshPage, 'ready', READY_NOW, { authRequired: true });
+  await refreshPage.locator('header').getByRole('button', { name: '更新数据' }).click();
+  const refreshDialog = refreshPage.locator('dialog.refresh-dialog');
   await expect(refreshDialog).toBeVisible();
+  await expect(refreshDialog.locator('input')).toBeVisible();
   for (const width of [640, 641, 719, 720]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expectDialogBoundary(page, 'refresh');
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${width}-light-refresh.png`) });
+    await refreshPage.setViewportSize({ width, height: 900 });
+    await expectDialogBoundary(refreshPage, 'refresh');
+    await refreshPage.screenshot({ path: path.join(SCREENSHOT_DIR, `${width}-light-refresh.png`) });
   }
-  release();
-  await expect(refreshDialog.locator('.refresh-success-summary')).toHaveText('当季开播 122 部 / 本周 81 条更新');
-  await refreshDialog.getByRole('button', { name: '完成' }).click();
+  await refreshPage.locator('.refresh-close').click();
   await expect(refreshDialog).toHaveCount(0);
+  // 直接关闭口令弹窗未发起刷新，顶栏按钮不进入冷却
+  const refreshBtn = refreshPage.locator('header .hoso-refresh-btn');
+  await expect(refreshBtn).toBeEnabled();
+  await expect(refreshBtn).toHaveAttribute('aria-label', '更新数据');
+  await refreshPage.close();
 });
 
 test('[VISUAL] 颜色/形状预算', async ({ page }) => {
+  // 0 追番干净首屏：已追按钮也是黄底，不在本用例引入追番以免撑大 yellowBig 计数口径
   await gotoReady(page, 'ready', READY_NOW);
+  await expect(page.locator('.is-following')).toHaveCount(0);
+  await expect(page.locator('.hoso-hero-hollow')).toHaveCount(0);
   // endfield.css 里唯一的 radial-gradient 是 :root[data-ef-ground='grid'] 下
   // .ef-contours::before 的遮罩（不是装饰性背景渐变）；本项目用 data-ef-ground="contours"。
   // 静态断言把这一点写进规则，动态审计同时覆盖伪元素，避免 body * 漏检造成空验证。
@@ -355,9 +392,9 @@ test('[VISUAL] 颜色/形状预算', async ({ page }) => {
 
 /**
  * Task 4 单文件离线页（plan Review Focus 5）：以 file:// 双击打开构建产物，
- * 断言双行字标、切角分层、内嵌 serverNow 与零控制台错误。旧产物应 RED，重构建后 GREEN。
+ * 断言紧凑单行字标、切角分层、内嵌 serverNow 与零控制台错误。
  */
-test('[VISUAL-STANDALONE] 单文件离线页 file:// 外观与双行字标', async ({ page }) => {
+test('[VISUAL-STANDALONE] 单文件离线页 file:// 外观与紧凑字标', async ({ page }) => {
   // 该用例依赖构建产物；clean checkout 下需先 build:standalone，产物缺失时跳过整个用例。
   test.skip(
     !existsSync(path.resolve('番剧时间表.html')),
@@ -370,28 +407,24 @@ test('[VISUAL-STANDALONE] 单文件离线页 file:// 外观与双行字标', asy
   });
   page.on('pageerror', (err) => consoleErrors.push(String(err)));
 
+  // 内嵌快照为 12.14 周（仅 13 条周一排期）；固定到当天早间保证状态带存在下一部按钮（真实墙钟 12.25 已全部播出无 .hoso-next）。
+  await page.clock.setFixedTime(new Date('2026-12-14T08:00:00+08:00'));
   const standaloneUrl = pathToFileURL(path.resolve('番剧时间表.html')).href;
   await page.goto(standaloneUrl);
+  await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
 
   const h1 = page.locator('h1');
-  const hollow = page.locator('.hoso-hero-hollow');
   await expect(h1).toHaveText('本周放送');
-  await expect(hollow).toHaveText('THIS WEEK');
+  await expect(page.locator('.hoso-hero-hollow')).toHaveCount(0);
+  await expect(page.locator('.hoso-hero-cta')).toHaveCount(0);
+  await expect(page.locator('.hoso-hero-range')).toBeVisible();
+  await expect(page.locator('.hoso-hero-range time')).toHaveCount(2);
+  const h1FontSize = await h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(h1FontSize).toBeGreaterThanOrEqual(48);
+  expect(h1FontSize).toBeLessThanOrEqual(56);
 
-  // 双行独立：空心行在正常流（static），顶边在实心 h1 底边之下，不重叠。
-  await expect(hollow).toHaveCSS('position', 'static');
-  const h1Box = await h1.boundingBox();
-  const hollowBox = await hollow.boundingBox();
-  expect(h1Box).not.toBeNull();
-  expect(hollowBox).not.toBeNull();
-  expect(hollowBox!.y).toBeGreaterThan(h1Box!.y + h1Box!.height - 2);
-
-  // 切角分层：主按钮左上 135deg、下一部右上、周列左上（新角度）。
-  const ctaMask = await page.locator('.hoso-hero-cta').evaluate((el) => {
-    const cs = getComputedStyle(el);
-    return cs.maskImage || cs.webkitMaskImage;
-  });
-  expect(ctaMask).toContain('135deg');
+  // 切角分层：状态带下一部按钮与七日卡切角保留。
+  await expect(page.locator('.hoso-board .hoso-next')).toBeVisible();
   const nextClip = await page.locator('.hoso-next').evaluate((el) => getComputedStyle(el).clipPath);
   expect(nextClip).toMatch(/calc\(100% - \d+(?:\.\d+)?px\) 0px/);
   expect(nextClip).toMatch(/100% \d+(?:\.\d+)?px/);

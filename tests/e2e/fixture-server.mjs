@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HOST = '127.0.0.1';
-const PORT = 4173;
+const PORT = Number(process.env.E2E_FIXTURE_PORT || 4173);
 const DIST_DIR = path.resolve(fileURLToPath(new URL('../../dist/', import.meta.url)));
 const INDEX_FILE = path.join(DIST_DIR, 'index.html');
 

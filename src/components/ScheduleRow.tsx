@@ -1,13 +1,7 @@
 import type { MouseEvent } from 'react';
 
-import {
-  formatEpisode,
-  formatGenreList,
-  formatScore,
-  formatWeekdayDate,
-} from '../../shared/format.js';
+import { formatEpisode, formatGenreList, formatScore, formatWeekdayDate } from '../../shared/format.js';
 import { getAiringStatus } from '../lib/airing';
-import { getThreeGenres } from '../lib/search';
 import type { ScheduleItem } from '../types';
 import { Cover } from './Cover';
 import { FollowButton } from './FollowButton';
@@ -17,24 +11,18 @@ export interface ScheduleRowProps {
   nowMs: number;
   /** 列表首条可见行：封面 fetchpriority="high"。 */
   priority?: boolean;
-  /** 当前作品是否已追，由列表按 mediaId 派生。 */
+  /** 搜索模式跨日期展示时显示周X MM.DD；按日模式省略重复日期。 */
+  searchMode?: boolean;
   following: boolean;
   onToggleFollow(mediaId: number): void;
   onOpen(item: ScheduleItem, trigger: HTMLButtonElement): void;
 }
 
-/**
- * 单条放送行：li > button.sched-row + 兄弟 FollowButton，整行一个详情停靠点，
- * .sched-row 内不嵌套任何按钮/链接。
- * - 可访问名 = aria-labelledby（中文标题 + 时间/话数节点）；描述 = 粗粒度状态句（不含秒）。
- * - 秒级倒计时只出现在 aria-hidden 的视觉块中，不进入名称与描述。
- * - .ef-in-come 与 --i（由 .sched-list 的 nth-child 规则给出，封顶 8）逐行亮起；
- *   nowMs 每秒变化只更新文本与样式变量，不重挂元素、不重播入场。
- */
 export function ScheduleRow({
   item,
   nowMs,
   priority = false,
+  searchMode = false,
   following,
   onToggleFollow,
   onOpen,
@@ -44,11 +32,11 @@ export function ScheduleRow({
   const metaId = `sched-meta-${item.airingId}`;
   const coarseId = `sched-status-${item.airingId}`;
   const native = item.titleNative && item.titleNative !== item.title ? item.titleNative : null;
-  const genreText = formatGenreList(getThreeGenres(item.genres), 3);
+  const scoreText = item.averageScore !== null ? formatScore(item.averageScore) : '';
   const metaParts = [
-    formatWeekdayDate(item.weekday, item.date),
-    genreText,
-    formatScore(item.averageScore),
+    ...(searchMode ? [formatWeekdayDate(item.weekday, item.date)] : []),
+    formatGenreList(item.genres, 2),
+    scoreText,
   ].filter((part) => part !== '');
   const iso = new Date(item.airingAt * 1000).toISOString();
 
@@ -72,14 +60,7 @@ export function ScheduleRow({
           </span>
 
           <span className="sched-cover">
-            <Cover
-              cover={item.cover}
-              title={item.title}
-              width={44}
-              height={62}
-              decorative
-              priority={priority}
-            />
+            <Cover cover={item.cover} title={item.title} width={44} height={62} decorative priority={priority} />
           </span>
 
           <span className="sched-body">
@@ -91,18 +72,7 @@ export function ScheduleRow({
                 {native}
               </span>
             ) : null}
-            <span className="sched-meta ef-field">
-              {metaParts.map((part, index) => (
-                <span className="sched-meta-part" key={part}>
-                  <span>{part}</span>
-                  {index < metaParts.length - 1 ? (
-                    <span className="sched-meta-sep" aria-hidden="true">
-                      {' │ '}
-                    </span>
-                  ) : null}
-                </span>
-              ))}
-            </span>
+            <span className="sched-meta ef-field">{metaParts.join(' / ')}</span>
           </span>
 
           <span className="sched-side">

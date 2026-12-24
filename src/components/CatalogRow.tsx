@@ -1,7 +1,6 @@
 import type { MouseEvent } from 'react';
 
-import { formatGenreList, formatScore } from '../../shared/format.js';
-import { getThreeGenres } from '../lib/search';
+import { formatGenreList, formatScore, formatShortDate } from '../../shared/format.js';
 import type { CatalogItem } from '../types';
 import { Cover } from './Cover';
 import { FollowButton } from './FollowButton';
@@ -21,28 +20,24 @@ const CATALOG_STATUS_ZH: Record<string, string> = {
   HIATUS: '暂停',
 };
 
-/** AniList 原值 → 中文状态映射；其他值保留原值，空值回退「未标注」。 */
+/** AniList 状态 → 中文状态；未知值或空值返回 ''（不直出英文、不写「未标注」）。 */
 export function formatCatalogStatus(status: string | null | undefined): string {
-  if (typeof status !== 'string') return '未标注';
+  if (typeof status !== 'string') return '';
   const trimmed = status.trim();
-  if (trimmed === '') return '未标注';
-  return CATALOG_STATUS_ZH[trimmed.toUpperCase()] ?? trimmed;
+  if (trimmed === '') return '';
+  return CATALOG_STATUS_ZH[trimmed.toUpperCase()] ?? '';
 }
 
-/**
- * 当季目录行：与 ScheduleRow 共用 .sched-item / .sched-row / FollowButton 的网格与切角语义。
- * - 时间列固定「本周无排期」，状态列按 AniList 原值映射；不调用 getAiringStatus，不构造播出时刻。
- * - 整行主按钮与行尾 FollowButton 并列，.sched-row 内不嵌套按钮；id 前缀与排期行错开避免冲突。
- */
+/** 当季目录行：左列显示开播日期，右侧状态徽标 + 追番，不重复写「本周无排期」。 */
 export function CatalogRow({ item, following, onToggleFollow, onOpen }: CatalogRowProps) {
   const titleId = `catalog-title-${item.mediaId}`;
   const metaId = `catalog-meta-${item.mediaId}`;
   const coarseId = `catalog-status-${item.mediaId}`;
   const native = item.titleNative && item.titleNative !== item.title ? item.titleNative : null;
   const statusText = formatCatalogStatus(item.status);
-  const metaParts = [formatGenreList(getThreeGenres(item.genres), 3), formatScore(item.averageScore)].filter(
-    (part) => part !== '',
-  );
+  const startShort = formatShortDate(item.startDate);
+  const scoreText = item.averageScore !== null ? formatScore(item.averageScore) : '';
+  const metaParts = [formatGenreList(item.genres, 2), scoreText].filter((part) => part !== '');
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     onOpen(item, event.currentTarget);
@@ -59,7 +54,16 @@ export function CatalogRow({ item, following, onToggleFollow, onOpen }: CatalogR
       >
         <span className="sched-row-inner">
           <span className="sched-time sched-time-catalog" id={metaId}>
-            <span className="sched-no-air">本周无排期</span>
+            {startShort && item.startDate ? (
+              <>
+                <time className="sched-start-date" dateTime={item.startDate}>
+                  {startShort}
+                </time>
+                <span className="sched-episode">开播</span>
+              </>
+            ) : (
+              <span className="sched-episode">开播日未定</span>
+            )}
           </span>
 
           <span className="sched-cover">
@@ -75,24 +79,15 @@ export function CatalogRow({ item, following, onToggleFollow, onOpen }: CatalogR
                 {native}
               </span>
             ) : null}
-            <span className="sched-meta ef-field">
-              {metaParts.map((part, index) => (
-                <span className="sched-meta-part" key={part}>
-                  <span>{part}</span>
-                  {index < metaParts.length - 1 ? (
-                    <span className="sched-meta-sep" aria-hidden="true">
-                      {' │ '}
-                    </span>
-                  ) : null}
-                </span>
-              ))}
-            </span>
+            <span className="sched-meta ef-field">{metaParts.join(' / ')}</span>
           </span>
 
           <span className="sched-side">
-            <span className={`ef-state${statusText === '已完结' ? ' is-draft' : ''}`}>{statusText}</span>
+            {statusText ? (
+              <span className={`ef-state${statusText === '已完结' ? ' is-draft' : ''}`}>{statusText}</span>
+            ) : null}
             <span className="hoso-sr-only" id={coarseId}>
-              本周无排期，{statusText}
+              {statusText ? `本周无排期，${statusText}` : '本周无排期'}
             </span>
           </span>
         </span>

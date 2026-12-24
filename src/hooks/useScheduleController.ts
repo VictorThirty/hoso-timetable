@@ -14,6 +14,7 @@ import type {
 import { getBeijingWeekday, getWeekStartDate, secondsToBeijingSlot } from '../../shared/time.js';
 import {
   ALL_GENRES,
+  cleanErrorMessage,
   applyMidnight,
   applyNewData,
   changeQueryInput,
@@ -48,19 +49,13 @@ export interface ToastState {
 }
 
 export interface RefreshSessionState {
-  state: 'idle' | 'working' | 'success' | 'error';
-  result: ScheduleResponse | null;
+  state: 'idle' | 'working' | 'error';
   error: UiError | null;
 }
 
 export interface DetailState {
   item: ScheduleItem | CatalogItem;
   trigger: HTMLButtonElement | null;
-}
-
-export interface LocalRefreshError {
-  lastError: { code: string; message: string };
-  attemptedAt: string | null;
 }
 
 export interface ScheduleControllerActions {
@@ -78,8 +73,8 @@ export interface ScheduleControllerActions {
   closeRefresh(): void;
   startRefresh(token?: string): void;
   retryRefresh(): void;
-  /** 首载失败面板的“重新载入”（重新 GET /api/schedule）。 */
-  reload(): void;
+  /** 首载失败面板的唯一重试：先重读本地 GET，仍失败再触发一次上游刷新 POST。 */
+  retryInitial(): void;
 }
 
 export interface ScheduleController {
@@ -99,6 +94,7 @@ export interface ScheduleController {
   doneNonce: number;
   refreshOpen: boolean;
   refresh: RefreshSessionState;
+  initialRetrying: boolean;
   detail: DetailState | null;
   /** 当前是否有客户端手动更新在进行（working）；驱动命令栏忙碌态与失败面板重试忙碌态。 */
   refreshing: boolean;
@@ -176,11 +172,10 @@ export function useScheduleController(): ScheduleController {
     timedOut: false,
     expectedWeekStartDate: null,
   });
-  const [localError, setLocalError] = useState<LocalRefreshError | null>(null);
   const [refreshOpen, setRefreshOpen] = useState(false);
+  const [initialRetrying, setInitialRetrying] = useState(false);
   const [refresh, setRefresh] = useState<RefreshSessionState>({
     state: 'idle',
-    result: null,
     error: null,
   });
   const [cooldownUntil, setCooldownUntil] = useState(0);
@@ -198,7 +193,10 @@ export function useScheduleController(): ScheduleController {
   const refreshOpenRef = useRef(false);
   const workingRef = useRef(false);
   const cooldownUntilRef = useRef(0);
-  const autoStartRef = useRef(false);
+  const attemptSeqRef = useRef(0);
+  const attemptRef = useRef<{ seq: number; dismissed: boolean } | null>(null);
+  const initialRetryingRef = useRef(false);
+  const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const detailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
@@ -258,7 +256,7 @@ export function useScheduleController(): ScheduleController {
   // 因此命令栏忙碌态与优先级 6 提示只由客户端 working 驱动；meta.refreshing 只用于
   // “缓存已过期”时优先级 4 的“正在载入本周数据…”分支。
   const backgroundStaleRefreshing = staleNow && Boolean(meta?.refreshing);
-  const noticeRefreshing = working || backgroundStaleRefreshing;
+  const noticeRefreshing = backgroundStaleRefreshing;
   const scope = useMemo(() => deriveScope(items, ui, catalog), [items, ui, catalog]);
   const nextView = useMemo(() => (data ? buildNextUpView(data.items, nowMs) : null), [data, nowMs]);
 
@@ -282,12 +280,11 @@ export function useScheduleController(): ScheduleController {
     if (!meta) return null;
     return {
       ...meta,
-      lastError: localError?.lastError ?? meta.lastError ?? null,
-      lastAttemptAt: localError?.attemptedAt ?? meta.lastAttemptAt ?? null,
+      lastError: meta.lastError ?? null,
       refreshing: noticeRefreshing,
       isStale: staleNow,
     };
-  }, [meta, localError, noticeRefreshing, staleNow]);
+  }, [meta, noticeRefreshing, staleNow]);
 
   const notice = useMemo<GlobalNotice | null>(() => {
     if (!effectiveMeta) return null;
@@ -324,7 +321,6 @@ export function useScheduleController(): ScheduleController {
       commitOffset(nextOffset);
       commitUi(createUiState(todayWd));
       setLoadError(null);
-      setLocalError(null);
       commitRollover({ waiting: false, timedOut: false, expectedWeekStartDate: null });
       setPhase('ready');
       const serverCooldown = Number(body.meta.manualCooldownSec);
@@ -496,7 +492,6 @@ export function useScheduleController(): ScheduleController {
       // 跨周：重置为今天、followToday=true、清空搜索与类型/展开。
       commitUi(applyNewData(uiRef.current, { items: body.items, weekChanged: true, todayWeekday: todayWd }));
       commitRollover({ waiting: false, timedOut: false, expectedWeekStartDate: null });
-      setLocalError(null);
       const serverCooldown = Number(body.meta.manualCooldownSec);
       if (Number.isFinite(serverCooldown) && serverCooldown > 0) commitCooldown(now + serverCooldown * 1000);
     },
@@ -643,6 +638,12 @@ export function useScheduleController(): ScheduleController {
     toastSeqRef.current += 1;
     const id = toastSeqRef.current;
     setToast({ id, text });
+    if (liveTimerRef.current !== null) clearTimeout(liveTimerRef.current);
+    setLiveMessage('');
+    liveTimerRef.current = setTimeout(() => {
+      liveTimerRef.current = null;
+      setLiveMessage(text);
+    }, 60);
     if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
       toastTimerRef.current = null;
@@ -656,32 +657,44 @@ export function useScheduleController(): ScheduleController {
         clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
       }
+      if (liveTimerRef.current !== null) {
+        clearTimeout(liveTimerRef.current);
+        liveTimerRef.current = null;
+      }
     },
     [],
   );
 
-  // ---------- 手动更新 ----------
-  const startRefresh = useCallback(
-    async (token?: string) => {
-      if (workingRef.current) return;
+  // ---------- 手动更新（后台直接跑；口令/失败详情才弹窗；绝不自动开跑） ----------
+  const runRefresh = useCallback(
+    async (token?: string): Promise<boolean> => {
+      if (workingRef.current) return false;
       workingRef.current = true;
-      // 新一轮手动尝试开始：上一轮的手动失败提示让位给“正在更新”（失败会再次写入）。
-      setLocalError(null);
-      setRefresh({ state: 'working', result: null, error: null });
+      const seq = attemptSeqRef.current + 1;
+      attemptSeqRef.current = seq;
+      const attempt = { seq, dismissed: false };
+      attemptRef.current = attempt;
+      setRefresh({ state: 'working', error: null });
 
       let body: ScheduleResponse;
       try {
         body = await postRefresh(token);
       } catch (error: unknown) {
         workingRef.current = false;
-        if (isAbortError(error)) return;
-        const uiErr = toUiError(error);
+        if (isAbortError(error)) {
+          setRefresh({ state: 'idle', error: null });
+          return false;
+        }
+        const rawErr = toUiError(error);
+        const uiErr: UiError = {
+          ...rawErr,
+          message: cleanErrorMessage(rawErr.message) || '更新失败，请稍后重试',
+        };
         const now = Date.now();
-        const isAuthFailure = uiErr.code === 'auth_failed';
+        const isAuthFailure = uiErr.code === 'auth_failed' || uiErr.code === 'unauthorized';
         let cooldownMs = 0;
         if (!isAuthFailure) {
           if (typeof uiErr.retryAfterSec === 'number' && Number.isFinite(uiErr.retryAfterSec)) {
-            // 429：以 retryAfterSec（Retry-After 头优先，缺省回退 error.retryAfterSec）为准
             cooldownMs = Math.max(0, uiErr.retryAfterSec) * 1000;
           } else {
             cooldownMs = REFRESH_COOLDOWN_MS;
@@ -689,18 +702,27 @@ export function useScheduleController(): ScheduleController {
         }
         if (cooldownMs > 0) commitCooldown(now + cooldownMs);
         const attemptedAt = uiErr.attemptedAt ?? new Date(now).toISOString();
+        const modalAlreadyOpen = refreshOpenRef.current;
+
         if (dataRef.current === null) {
-          // 首载失败面板的重试：更新原因与上次尝试时间，不产生全局提示叠层。
           setLoadError({ ...uiErr, attemptedAt });
-          setLocalError(null);
+          setPhase('failed');
+          if (isAuthFailure) {
+            setRefresh({ state: 'error', error: uiErr });
+            setRefreshOpenBoth(true);
+          } else {
+            setRefresh({ state: 'idle', error: null });
+          }
+        } else if (modalAlreadyOpen) {
+          setRefresh({ state: 'error', error: uiErr });
+        } else if (!attempt.dismissed) {
+          setRefresh({ state: 'error', error: uiErr });
+          setRefreshOpenBoth(true);
         } else {
-          setLocalError({ lastError: { code: uiErr.code, message: uiErr.message }, attemptedAt });
+          setRefresh({ state: 'idle', error: null });
+          showToast('更新未完成，可稍后重试');
         }
-        const openNow = refreshOpenRef.current;
-        setRefresh(
-          openNow ? { state: 'error', result: null, error: uiErr } : { state: 'idle', result: null, error: null },
-        );
-        return;
+        return false;
       }
 
       workingRef.current = false;
@@ -716,7 +738,6 @@ export function useScheduleController(): ScheduleController {
         commitUi(createUiState(todayWd));
         commitRollover({ waiting: false, timedOut: false, expectedWeekStartDate: null });
         setLoadError(null);
-        setLocalError(null);
         setPhase('ready');
       } else {
         const rolloverNow = rolloverRef.current;
@@ -725,15 +746,8 @@ export function useScheduleController(): ScheduleController {
         const matchesExpectedWeek = body.meta.weekStartDate === expected;
         const matchesCurrentWeek = body.meta.weekStartDate === getWeekStartDate(now + nextOffset);
 
-        if (rolloverActive && !matchesExpectedWeek && !matchesCurrentWeek) {
-          // 跨周等待/超时期间：手动更新返回的仍是旧周（或其他非期望周）→ 不提交 data/offset/ui，
-          // 旧标题/日期/列表保持不变；跨周轮询（若仍在等待）继续。本次刷新仍按成功处理
-          // （弹窗成功摘要 / 10s 冷却 / toast / doneNonce），但不改变当前显示，直到期望周到达。
-        } else {
-          // 期望周已过期但返回的正是当前周（timedOut 后又跨一周 / 偏移漂移）：照常提交，
-          // 并由下方 matchesCurrentWeek 分支清除 rollover，避免丢弃当前周数据而永久冻结。
+        if (!(rolloverActive && !matchesExpectedWeek && !matchesCurrentWeek)) {
           const prevUi = uiRef.current;
-          // 类型合法性按调用方传入的 items 范围判定：按日模式传当日 baseScope，搜索模式传全周命中集。
           const nextUi = weekChanged
             ? applyNewData(prevUi, { items: body.items, weekChanged: true, todayWeekday: todayWd })
             : applyNewData(prevUi, {
@@ -744,7 +758,6 @@ export function useScheduleController(): ScheduleController {
           commitUi(nextUi);
           commitData(body);
           commitOffset(nextOffset);
-          setLocalError(null);
           if (matchesExpectedWeek || matchesCurrentWeek) {
             commitRollover({ waiting: false, timedOut: false, expectedWeekStartDate: null });
           }
@@ -753,70 +766,62 @@ export function useScheduleController(): ScheduleController {
 
       commitCooldown(now + REFRESH_COOLDOWN_MS);
       setDoneNonce((n) => n + 1);
-      showToast(`数据已更新：本周 ${body.meta.weekTotal} 条更新。`);
-      const openNow = refreshOpenRef.current;
-      setRefresh(
-        openNow ? { state: 'success', result: body, error: null } : { state: 'idle', result: null, error: null },
-      );
+      setRefresh({ state: 'idle', error: null });
+      if (refreshOpenRef.current) setRefreshOpenBoth(false);
+      showToast(`排期已更新，本周 ${body.meta.weekTotal} 次`);
+      return true;
     },
-    [commitCooldown, commitData, commitOffset, commitRollover, commitUi, showToast],
+    [commitCooldown, commitData, commitOffset, commitRollover, commitUi, setRefreshOpenBoth, showToast],
+  );
+
+  const startRefresh = useCallback(
+    (token?: string) => {
+      void runRefresh(token);
+    },
+    [runRefresh],
   );
 
   const retryRefresh = useCallback(() => {
     if (workingRef.current) return;
     if (Date.now() < cooldownUntilRef.current) return;
-    void startRefresh();
-  }, [startRefresh]);
+    void runRefresh();
+  }, [runRefresh]);
 
   const openRefresh = useCallback(() => {
-    if (workingRef.current) {
+    if (workingRef.current || Date.now() < cooldownUntilRef.current) return;
+    if (dataRef.current?.meta.authRequired) {
+      setRefresh({ state: 'idle', error: null });
       setRefreshOpenBoth(true);
       return;
     }
-    autoStartRef.current = false;
-    const metaNow = dataRef.current?.meta ?? null;
-    const authRequired = Boolean(metaNow?.authRequired);
-    const now = Date.now();
-    const remainingMs = Math.max(0, cooldownUntilRef.current - now);
-    setRefresh({ state: 'idle', result: null, error: null });
-    setRefreshOpenBoth(true);
-    if (authRequired) return;
-    if (remainingMs > 0) {
-      setCooldownNow(now);
-      autoStartRef.current = true;
-      return;
-    }
-    void startRefresh();
-  }, [setRefreshOpenBoth, startRefresh]);
+    void runRefresh();
+  }, [runRefresh, setRefreshOpenBoth]);
 
   const closeRefresh = useCallback(() => {
-    autoStartRef.current = false;
+    if (attemptRef.current) attemptRef.current.dismissed = true;
     setRefreshOpenBoth(false);
     setRefresh((current) =>
-      current.state === 'working' ? current : { state: 'idle', result: null, error: null },
+      current.state === 'working' ? current : { state: 'idle', error: null },
     );
   }, [setRefreshOpenBoth]);
-
-  // 冷却到 0 后自动开始一次（仅 openRefresh 设定的 autoStart 标记；authRequired 不自动提交）。
-  useEffect(() => {
-    if (!autoStartRef.current) return;
-    if (!refreshOpen) return;
-    if (cooldownSec > 0) return;
-    autoStartRef.current = false;
-    if (dataRef.current?.meta.authRequired) return;
-    void startRefresh();
-  }, [cooldownSec, refreshOpen, startRefresh]);
 
   // ---------- 列表交互（live 播报只在动作后写一句摘要） ----------
   const handleSelectDay = useCallback(
     (day: Weekday) => {
       const next = selectDay(uiRef.current, day, todayWeekday);
       commitUi(next);
-      const metaNow = dataRef.current?.meta;
+      const current = dataRef.current;
+      const metaNow = current?.meta;
       if (!metaNow) return;
       const target = metaNow.weekDays.find((entry) => entry.weekday === day);
-      const count = metaNow.dayCounts?.[day - 1] ?? deriveScope(dataRef.current?.items ?? [], next).displayed.length;
-      if (target) setLiveMessage(`已切换到${target.zh}，${count} 条更新`);
+      const count = current ? deriveScope(current.items, next, current.catalog).displayed.length : 0;
+      if (target) {
+        setLiveMessage(
+          next.genre !== ALL_GENRES
+            ? `已切换到${target.zh}，已筛选「${next.genre}」，${count} 次更新`
+            : `已切换到${target.zh}，${count} 次更新`,
+        );
+      }
     },
     [commitUi, todayWeekday],
   );
@@ -847,7 +852,7 @@ export function useScheduleController(): ScheduleController {
           setLiveMessage(
             displayedCount === 0
               ? `搜索「${next.submittedQuery}」，已筛选「${next.genre}」，0 条结果`
-              : `搜索「${next.submittedQuery}」，已筛选「${next.genre}」，${displayedCount} 条更新`,
+              : `搜索「${next.submittedQuery}」，已筛选「${next.genre}」，${displayedCount} 次更新`,
           );
         } else {
           setLiveMessage(`搜索「${next.submittedQuery}」，全周共 ${displayedCount} 条结果`);
@@ -857,9 +862,9 @@ export function useScheduleController(): ScheduleController {
       if (prev.submittedQuery !== '') {
         const scopeText = weekdayZhOf(current.meta.weekDays, next.day);
         if (next.genre !== ALL_GENRES) {
-          setLiveMessage(`已清除搜索，保留「${next.genre}」筛选，${scopeText} ${displayedCount} 条更新`);
+          setLiveMessage(`已清除搜索，保留「${next.genre}」筛选，${scopeText} ${displayedCount} 次更新`);
         } else {
-          setLiveMessage(`已清除搜索，回到${scopeText}，${displayedCount} 条更新`);
+          setLiveMessage(`已清除搜索，回到${scopeText}，${displayedCount} 次更新`);
         }
       }
     },
@@ -875,9 +880,9 @@ export function useScheduleController(): ScheduleController {
     const displayedCount = current ? deriveScope(current.items, next).displayed.length : 0;
     const scopeText = current ? weekdayZhOf(current.meta.weekDays, next.day) : '';
     if (next.genre !== ALL_GENRES) {
-      setLiveMessage(`已清除搜索，保留「${next.genre}」筛选，${scopeText} ${displayedCount} 条更新`);
+      setLiveMessage(`已清除搜索，保留「${next.genre}」筛选，${scopeText} ${displayedCount} 次更新`);
     } else {
-      setLiveMessage(`已清除搜索，回到${scopeText}，${displayedCount} 条更新`);
+      setLiveMessage(`已清除搜索，回到${scopeText}，${displayedCount} 次更新`);
     }
   }, [commitUi]);
 
@@ -894,9 +899,9 @@ export function useScheduleController(): ScheduleController {
         ? `搜索「${next.submittedQuery}」`
         : weekdayZhOf(current?.meta.weekDays ?? [], next.day);
       if (next.genre === ALL_GENRES) {
-        setLiveMessage(`已取消类型筛选，${scopeText} ${displayedCount} 条更新`);
+        setLiveMessage(`已取消类型筛选，${scopeText}共 ${displayedCount} 次更新`);
       } else {
-        setLiveMessage(`已筛选「${next.genre}」，${scopeText} ${displayedCount} 条更新`);
+        setLiveMessage(`已筛选「${next.genre}」，${scopeText} ${displayedCount} 次更新`);
       }
     },
     [commitUi],
@@ -912,7 +917,7 @@ export function useScheduleController(): ScheduleController {
     commitUi(next);
     const count = current ? deriveScope(current.items, next).displayed.length : 0;
     const scopeText = current ? weekdayZhOf(current.meta.weekDays, next.day) : '';
-    setLiveMessage(`已清除搜索与筛选，回到${scopeText}，${count} 条更新`);
+    setLiveMessage(`已清除搜索与筛选，回到${scopeText}，${count} 次更新`);
   }, [commitUi]);
 
   const handleEmptyAction = useCallback(
@@ -962,9 +967,26 @@ export function useScheduleController(): ScheduleController {
     target?.focus({ preventScroll: true });
   }, []);
 
-  const reload = useCallback(() => {
-    loadInitial();
-  }, [loadInitial]);
+  const retryInitial = useCallback(async () => {
+    if (initialRetryingRef.current || workingRef.current) return;
+    initialRetryingRef.current = true;
+    setInitialRetrying(true);
+    let recovered = false;
+    try {
+      const result = await getSchedule();
+      if (result.kind === 'ready') {
+        acceptInitial(result.data);
+        recovered = true;
+      }
+    } catch {
+      recovered = false;
+    }
+    if (!recovered) {
+      await runRefresh();
+    }
+    initialRetryingRef.current = false;
+    setInitialRetrying(false);
+  }, [acceptInitial, runRefresh]);
 
   const actions = useMemo<ScheduleControllerActions>(
     () => ({
@@ -984,7 +1006,7 @@ export function useScheduleController(): ScheduleController {
         void startRefresh(token);
       },
       retryRefresh,
-      reload,
+      retryInitial,
     }),
     [
       handleSelectDay,
@@ -1001,7 +1023,7 @@ export function useScheduleController(): ScheduleController {
       closeRefresh,
       startRefresh,
       retryRefresh,
-      reload,
+      retryInitial,
     ],
   );
 
@@ -1022,6 +1044,7 @@ export function useScheduleController(): ScheduleController {
     doneNonce,
     refreshOpen,
     refresh,
+    initialRetrying,
     detail,
     // 命令栏忙碌态 / 失败面板重试忙碌态只看客户端 working（不读取冻结的 meta.refreshing）。
     refreshing: working,

@@ -6,9 +6,10 @@ import {
   sortItems as sortAiringItems,
   pickNextUp as pickNextUpBase,
   buildNextUpView as buildNextUpViewBase,
+  buildNextQueue as buildNextQueueBase,
   getBoardProgress as getBoardProgressBase,
 } from '../../shared/airing.js';
-import type { BoardProgress, NextUpResult, NextUpView } from '../../shared/airing.js';
+import type { BoardProgress, NextQueueView, NextUpResult, NextUpView } from '../../shared/airing.js';
 import type { ScheduleItem } from '../types';
 
 export { DEFAULT_DURATION_MIN, getAiringStatus } from '../../shared/airing.js';
@@ -41,6 +42,15 @@ export function buildNextUpView(
   nowMs: number,
 ): NextUpView<ScheduleItem> {
   return buildNextUpViewBase(items, nowMs);
+}
+
+/** 侧栏“接下来”队列：跳过状态带主项之后的接下来 count 条。 */
+export function buildNextQueue(
+  items: readonly ScheduleItem[] | null | undefined,
+  nowMs: number,
+  count = 5,
+): NextQueueView<ScheduleItem> {
+  return buildNextQueueBase(items, nowMs, count);
 }
 
 /** 看板真实进度：已开播条数、总数与比例。 */

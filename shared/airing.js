@@ -201,6 +201,35 @@ export function buildNextUpView(items, nowMs) {
   return { mode: pick.kind, primary: null, more: [], futureCount: 0 };
 }
 
+/** 侧栏“接下来”紧凑队列：跳过主项（状态带已展示）之后的接下来 count 条。 */
+export function buildNextQueue(items, nowMs, count = 5) {
+  const limit = Math.max(0, Math.floor(Number(count)) || 0);
+  const list = Array.isArray(items) ? items : [];
+  const now = Number(nowMs);
+  const pick = pickNextUp(list, now);
+  const sorted = sortItems(list);
+
+  if (pick.kind === 'next') {
+    const future = sorted.filter((it) => startMsOf(it) > now);
+    return {
+      mode: 'next',
+      primary: future[0] ?? null,
+      queue: future.slice(1, 1 + limit),
+      futureCount: future.length,
+    };
+  }
+  if (pick.kind === 'airing') {
+    const airing = airingItemsSorted(sorted, now);
+    return {
+      mode: 'airing',
+      primary: airing[0] ?? null,
+      queue: airing.slice(1, 1 + limit),
+      futureCount: 0,
+    };
+  }
+  return { mode: pick.kind, primary: null, queue: [], futureCount: 0 };
+}
+
 /** 看板真实进度：已开播（airingAt * 1000 <= now）条数、总数与比例。 */
 export function getBoardProgress(items, nowMs) {
   const list = Array.isArray(items) ? items : [];

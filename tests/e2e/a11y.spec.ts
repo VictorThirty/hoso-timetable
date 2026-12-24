@@ -128,25 +128,53 @@ test('[P13] 详情弹窗键盘与回退', async ({ page }) => {
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
 
-  // 无封面占位与空字段逐字
+  // 无封面占位；空字段行省略且无占位词，类型/工作室移出 dt，无简介整块不渲染
   await expect(dialog.getByRole('img', { name: '暂无封面' })).toHaveCount(1);
   await expect(dialog.locator('img')).toHaveCount(0);
+  await expect(dialog.locator('.detail-eyebrow')).toHaveText('// DETAILS');
+  expect(await dialog.innerText()).not.toContain('#810001');
   const fields = dialog.locator('.detail-fields');
-  await expect(fields).toContainText('暂无评分');
-  await expect(fields).toContainText('全话数未定');
-  await expect(fields).toContainText('未标注');
-  await expect(dialog.locator('.detail-desc-text')).toHaveText('暂无简介。');
+  expect(await fields.locator('dt').allTextContents()).toEqual([
+    '本周播出时间',
+    '状态',
+    '开播季',
+    '开播日',
+  ]);
+  for (const label of ['评分', '总话数', '单集时长', '类型', '制作公司']) {
+    await expect(fields.locator('dt', { hasText: label })).toHaveCount(0);
+  }
+  for (const placeholder of ['暂无评分', '全话数未定', '话数未定', '未标注', '暂无简介']) {
+    expect(await dialog.innerText()).not.toContain(placeholder);
+  }
+  await expect(dialog.locator('.detail-desc')).toHaveCount(0);
+  await expect(dialog.locator('.detail-genre-tag')).toHaveText(['日常']);
+  await expect(dialog.locator('.detail-studios')).toContainText('长标题工房');
 
-  // 外链白名单与窗口安全属性
-  const links = dialog.locator('a[href]');
+  // 外链白名单与窗口安全属性；底部无第二个关闭按钮
+  const links = dialog.locator('.detail-actions a[href]');
   const count = await links.count();
-  expect(count).toBeGreaterThanOrEqual(1);
+  expect(count).toBe(2);
+  expect(await dialog.locator('a[href]').count()).toBe(count);
   for (let i = 0; i < count; i += 1) {
     const href = await links.nth(i).getAttribute('href');
     expect(href).toMatch(/^https?:\/\//);
     await expect(links.nth(i)).toHaveAttribute('target', '_blank');
     await expect(links.nth(i)).toHaveAttribute('rel', 'noopener noreferrer');
   }
+  await expect(dialog.locator('.detail-actions button')).toHaveCount(1);
+  await expect(dialog.locator('.detail-actions').getByRole('button', { name: '关闭', exact: true })).toHaveCount(0);
+  await expect(dialog.locator('button')).toHaveCount(2);
+
+  // 首尾循环精确断言：末元素 Tab 回首元素（关闭按钮）
+  const lastHref = await links.nth(count - 1).getAttribute('href');
+  const lastLink = links.nth(count - 1);
+  expect(await lastLink.getAttribute('href')).toBe(lastHref);
+  await lastLink.focus();
+  await page.keyboard.press('Tab');
+  await expect(closeBtn).toBeFocused();
+  await closeBtn.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(lastLink).toBeFocused();
 
   // Esc 关闭：动画结束后焦点回原触发按钮
   await page.keyboard.press('Escape');
@@ -245,21 +273,66 @@ test('[P14] 双主题与对比度', async ({ page, browser }) => {
 test.describe('减少动态效果', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('[P16] 减少动态效果', async ({ page }) => {
+  test('[P16] 减少动态效果', async ({ page, context }) => {
+    // 1) 非口令后台手动刷新：不弹窗、顶栏 aria-busy=true、toast 无动画显示并在 2s 后移除
     await gotoReady(page, 'ready', READY_NOW);
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
+    let releaseBg!: () => void;
+    const bgGate = new Promise<void>((resolve) => {
+      releaseBg = resolve;
     });
     await mockRefresh(page, async (route) => {
-      await gate;
+      await bgGate;
       await json(route, 200, makeBody('ready', '2026-12-19T19:01:00+08:00'));
     });
     await page.locator('header').getByRole('button', { name: '更新数据' }).click();
-    const dialog = page.locator('dialog.refresh-dialog');
+    await expect(page.locator('.hoso-refresh-btn')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('.hoso-refresh-btn')).toBeDisabled();
+    await expect(page.locator('dialog.refresh-dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
+
+    releaseBg();
+    const bgToast = page.locator('.ef-toast');
+    await expect(bgToast).toHaveText('排期已更新，本周 81 次');
+    const bgToastStyle = await bgToast.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { animation: cs.animationName, transition: cs.transitionDuration };
+    });
+    expect(bgToastStyle.animation).toBe('none');
+    expect(bgToastStyle.transition).toBe('0s');
+    await expect(page.locator('dialog.refresh-dialog')).toHaveCount(0);
+    await expect(bgToast).toHaveCount(0, { timeout: 4000 });
+
+    // 切日 / 切主题 / 内容、状态、倒计时仍更新
+    const rail = page.getByRole('group', { name: '按星期筛选' });
+    await rail.getByRole('button', { name: '周三 12.16，13 次更新', exact: true }).click();
+    await expect(page.locator('#schedule-title')).toHaveText('周三更新');
+    await expect(rows(page)).toHaveCount(13);
+    await page.locator('header').getByRole('button', { name: '切换为深色主题' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.clock.setFixedTime(new Date('2026-12-19T19:01:00+08:00'));
+    await expect(page.locator('.hoso-board-clock-time')).toHaveText('19:01:00', { timeout: 6000 });
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
+    await expectNoHorizontalOverflow(page);
+
+    // 2) 口令模式触发弹窗内 UnknownProgress：静态 24 格（前 6 格黄）+「正在更新」纯文本，无运行中动画
+    const page2 = await context.newPage();
+    await page2.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoReady(page2, 'ready', READY_NOW, { authRequired: true });
+    let releaseAuth!: () => void;
+    const authGate = new Promise<void>((resolve) => {
+      releaseAuth = resolve;
+    });
+    await mockRefresh(page2, async (route) => {
+      await authGate;
+      await json(route, 200, makeBody('ready', '2026-12-19T19:01:00+08:00', { authRequired: true }));
+    });
+    await page2.locator('header').getByRole('button', { name: '更新数据' }).click();
+    const dialog = page2.locator('dialog.refresh-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('管理口令').fill('rm-secret');
+    await dialog.locator('.refresh-start-btn').click();
     await expect(dialog.locator('.refresh-working')).toBeVisible();
 
-    // 不确定进度：静态 24 格、前 6 格黄、文案可见
     const working = dialog.locator('.refresh-working');
     const bar = await working.locator('.ef-progress.is-unknown > i').evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -276,21 +349,24 @@ test.describe('减少动态效果', () => {
     expect(bar.mask).toContain('repeating-linear-gradient');
     expect(bar.animation).toBe('none');
     await expect(working.locator('.hoso-rm-only')).toBeVisible();
-    await expect(working.locator('.hoso-rm-only')).toHaveText('正在更新（进度未知）');
+    await expect(working.locator('.hoso-rm-only')).toHaveText('正在更新');
+    await expect(working.locator('.hoso-progress-label')).toHaveText('UPDATING');
+    await expect(working.locator('.hoso-progress-text')).toHaveText('正在拉取最新排期，可关闭窗口后台继续');
     await expect(working.locator('.ef-progress.is-unknown')).toHaveAttribute('aria-valuetext', '进度未知');
-    await expect(working.locator('.refresh-working-btn')).toHaveAttribute('aria-busy', 'true');
-    await expect(page.locator('.hoso-skeleton')).toHaveCount(0);
+    await expect(working.locator('.refresh-working-btn')).toHaveCount(0);
+    await expect(working.locator('button')).toHaveCount(0);
+    await expect(page2.locator('.hoso-refresh-btn')).toHaveAttribute('aria-busy', 'true');
+    await expect(page2.locator('.hoso-skeleton')).toHaveCount(0);
 
-    const running = await page.evaluate(() =>
+    const running = await page2.evaluate(() =>
       document.getAnimations().filter((a) => a.playState === 'running').map((a) => (a as CSSAnimation).animationName ?? 'unknown'),
     );
     expect(running).toEqual([]);
 
-    // 完成后 toast 无过渡但显示 2s 后移除；弹窗立即关闭
-    release();
-    await expect(dialog.locator('.refresh-success-summary')).toHaveText('当季开播 122 部 / 本周 81 条更新');
-    const toast = page.locator('.ef-toast');
-    await expect(toast).toHaveText('数据已更新：本周 81 条更新。');
+    releaseAuth();
+    await expect(dialog).toHaveCount(0);
+    const toast = page2.locator('.ef-toast');
+    await expect(toast).toHaveText('排期已更新，本周 81 次');
     const toastStyle = await toast.evaluate((el) => {
       const cs = getComputedStyle(el);
       return { animation: cs.animationName, transition: cs.transitionDuration };
@@ -298,20 +374,7 @@ test.describe('减少动态效果', () => {
     expect(toastStyle.animation).toBe('none');
     expect(toastStyle.transition).toBe('0s');
     await expect(toast).toHaveCount(0, { timeout: 4000 });
-    await dialog.getByRole('button', { name: '完成' }).click();
-    await expect(dialog).toHaveCount(0);
-
-    // 切日 / 切主题 / 内容、状态、倒计时仍更新
-    const rail = page.getByRole('group', { name: '按星期筛选' });
-    await rail.getByRole('button', { name: '周三 12.16，13 条更新', exact: true }).click();
-    await expect(page.locator('#schedule-title')).toHaveText('周三更新');
-    await expect(rows(page)).toHaveCount(13);
-    await page.locator('header').getByRole('button', { name: '切换为深色主题' }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.clock.setFixedTime(new Date('2026-12-19T19:01:00+08:00'));
-    await expect(page.locator('.hoso-board-clock-time')).toHaveText('19:01:00', { timeout: 6000 });
-    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
-    await expectNoHorizontalOverflow(page);
+    await page2.close();
   });
 });
 
@@ -377,15 +440,21 @@ test('[P17] 焦点/语义/键盘全程', async ({ page }) => {
   expect(await readLiveSequence(page)).toEqual([]);
   expect(await page.locator('body').innerText()).not.toContain('·');
 
-  // 切日 / 搜索后的 live 摘要
+  // 切日 / 搜索后的 live 摘要（切日次数为「次更新」，搜索无筛选仍为「条结果」）
   await page.getByRole('group', { name: '按星期筛选' })
-    .getByRole('button', { name: '周三 12.16，13 条更新', exact: true })
+    .getByRole('button', { name: '周三 12.16，13 次更新', exact: true })
     .click();
-  await expect(page.locator('.hoso-app > [role="status"]')).toHaveText('已切换到周三，13 条更新');
+  await expect(page.locator('.hoso-app > [role="status"]')).toHaveText('已切换到周三，13 次更新');
   await page.locator('input[type="search"]').fill('药屋');
   await expect(page.locator('.hoso-app > [role="status"]')).toHaveText('搜索「药屋」，全周共 3 条结果');
   await page.locator('.hoso-clear').click();
   expect((await readLiveSequence(page)).length).toBeGreaterThanOrEqual(1);
+  await expect(page.locator('[role="status"]')).toHaveCount(1);
+
+  // 今日看板：唯一黄底 .countdown-block 位于可点击 .hoso-next 内，progressbar 有中文计数 aria-label
+  await expect(page.locator('.countdown-block')).toHaveCount(1);
+  await expect(page.locator('.hoso-next .countdown-block')).toHaveCount(1);
+  await expect(page.locator('.hoso-board-progress')).toHaveAttribute('aria-label', /^本周已播 \d+ \/ \d+ 次$/);
 
   // 两个弹窗关闭都回到原位
   const { row, dialog } = await openDetailByKeyboard(page, 0);
@@ -396,8 +465,25 @@ test('[P17] 焦点/语义/键盘全程', async ({ page }) => {
   await headerRefresh.click();
   const refreshDialog = page.locator('dialog.refresh-dialog');
   await expect(refreshDialog).toBeVisible();
+  await expect(refreshDialog).toHaveAttribute('aria-labelledby', 'refresh-title');
   await expect(refreshDialog.getByLabel('管理口令')).toBeVisible();
+  // 口令弹窗初始焦点在口令输入框，Tab 焦点圈在关闭按钮与提交按钮之间循环
+  await expect(refreshDialog.getByLabel('管理口令')).toBeFocused();
+  const submitBtn = refreshDialog.locator('.refresh-start-btn');
+  await submitBtn.focus();
+  await expect(submitBtn).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(refreshDialog.locator('.refresh-close')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(submitBtn).toBeFocused();
   await refreshDialog.locator('.refresh-close').click();
+  await expect(refreshDialog).toHaveCount(0);
+  await expect(headerRefresh).toBeFocused();
+
+  // 再次打开按 Esc 关闭同样归还顶栏焦点（口令弹窗关闭不产生冷却，按钮仍可聚焦）
+  await headerRefresh.click();
+  await expect(refreshDialog).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(refreshDialog).toHaveCount(0);
   await expect(headerRefresh).toBeFocused();
 
@@ -407,9 +493,10 @@ test('[P17] 焦点/语义/键盘全程', async ({ page }) => {
   await expect(page.locator('#schedule-title')).toBeFocused();
 });
 
-test('[P19] 切角换位后主按钮键盘 focus 圈可见', async ({ page }) => {
+test('[P19] 切角看板主按钮（下一部 .hoso-next）键盘 focus 圈可见', async ({ page }) => {
   await gotoReady(page, 'ready', READY_NOW);
-  const cta = page.locator('.hoso-hero-cta');
+  const cta = page.locator('.hoso-next');
+  await expect(cta).toBeVisible();
 
   // 用 Tab 走到主按钮，确保 :focus-visible 生效
   for (let i = 0; i < 15 && !(await cta.evaluate((el) => el === document.activeElement)); i += 1) {
@@ -448,7 +535,7 @@ test('[P18] 类型筛选稳定态', async ({ page }) => {
   await expect(mechaZero).toHaveAttribute('aria-pressed', 'true');
   await expect(mechaZero).toBeEnabled();
   await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1);
-  await expect(page.locator('.hoso-sched-count')).toHaveText('0 条');
+  await expect(page.locator('.hoso-sched-count')).toHaveText('本周 0 / 其他 0');
   await expect(page.locator('.hoso-empty')).toHaveAttribute('data-empty-key', 'search-genre-empty');
 
   // 展开 → 收起：选中项仍置顶紧随“全部”，其他高亮不漂移
@@ -469,7 +556,7 @@ test('[P18] 类型筛选稳定态', async ({ page }) => {
 
   // 可见结果与 chip 计数一致：取消选中类型后 3 条
   await chips.nth(1).click();
-  await expect(page.locator('.hoso-sched-count')).toHaveText('3 条');
+  await expect(page.locator('.hoso-sched-count')).toHaveText('本周 3 / 其他 0');
   await expect(rows(page)).toHaveCount(3);
   await expect(group.getByRole('button', { name: '全部，3 条', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1);

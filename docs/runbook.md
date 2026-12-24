@@ -7,8 +7,8 @@
 | 现象 | 排查 | 处置 | 验证 |
 | --- | --- | --- | --- |
 | 打开 `127.0.0.1:8787` 连接被拒 | `npm run service:status`；`npm run doctor`；看 `logs/watchdog.log` 与 `install.log` | `npm run service:start`，或重新 `npm run service:install`；看门狗在约 2–4 分钟内自动拉起（启动文件夹回退模式无看门狗，按提示重装） | health 200 且 `app=hoso-timetable` |
-| 页面“数据暂时没有到达” | `npm run doctor` 看 AniList 连通/代理/时钟；查 `server.log` 的 `errorCode/runId` | 恢复网络/代理或等待退避；点击“重试更新”；不可达时用 `HOSO_HTTPS_PROXY` | 刷新成功或 GET 200 |
-| 黄旗“自动更新失败，正在使用旧数据” | 看 `lastError`、`server.log` 中 `refresh.failure`；doctor 查限流/超时 | 网络恢复后命令栏更新；检查系统时间偏差；持续 429 时等一个窗口 | 新 `generatedAt`、成功 toast |
+| 页面“暂时拿不到排期” | `npm run doctor` 看 AniList 连通/代理/时钟；查 `server.log` 的 `errorCode/runId` | 恢复网络/代理或等待退避；点击唯一“重试”按钮（先重新 GET 本地排期，仍失败再触发一次刷新 POST）；不可达时用 `HOSO_HTTPS_PROXY` | 刷新成功或 GET 200 |
+| 黄旗“自动刷新暂未成功” | 看 `lastError`、`server.log` 中 `refresh.failure`；doctor 查限流/超时 | 网络恢复后命令栏更新；检查系统时间偏差；持续 429 时等一个窗口 | 新 `generatedAt`、成功 toast |
 | 周一/跨季仍显示上周旧数据 | health 的 `cache.weekStartDate`、`isStale`；日志是否有 `schedule.due` 和失败 | 若看门狗未跑：查任务/看门狗日志；手动“更新数据”；必要时重装 | `meta.weekStartDate` 为当前周一，`isStale=false` |
 | 04:00 没自动更新但 04:30 后恢复 | 电脑可能休眠/关机；看 `server.log` 启动/补刷记录 | 无需处理，唤醒/启动后看门狗应补刷；若未补刷，确认看门狗任务与 `status.json` 退避是否到上限 | 日志出现补刷成功 |
 | 缓存损坏（health 无数据） | 看 `logs/server.log` 的 `cache.corrupt` 与 `schedule.corrupt-*` | 服务会自动重刷；失败按上条处理；不要手动改 JSON | 新的 `schedule.json` 通过校验，隐藏 error |
@@ -17,7 +17,7 @@
 | 升级失败 | 查看 `install.log` 最后失败步骤；`dist.prev`/旧启动器是否恢复；旧服务是否在跑 | 修复后重跑 `npm run service:install`；手动恢复：把 `dist.prev` 改回 `dist` 并按旧 `install-state.json` 启动 | 旧/新版本 health 正常 |
 | 卸载后仍有进程/自启 | `npm run service:status`；任务计划程序；启动文件夹 | 再跑一次 `npm run service:uninstall`（默认保留数据，不加任何清除选项），再按「卸载与残留处理」逐项手动核对任务、启动项、端口与残留进程；结束残留前先确认命令行路径，绝不为清残留删除数据目录 | 任务/快捷方式/端口全部消失，`data/`、`cache/`、`logs/`、`runtime/` 仍保留 |
 | 页面中文名多为原名 | 查 `meta.sources.bangumiData.mode` 与 unmatched；doctor 看 jsDelivr | 会自动用本地快照；检查 `node_modules/bangumi-data` 是否完整、重新安装 | mode 非 `none`，中文命中恢复 |
-| 搜索不到本季已完结/本周无排期作品 | 确认常驻服务已加载含目录的新代码（health 的 `version` 与 `npm run service:status`），以及 `<DATA_DIR>/data/schedule.json` 是否含顶层 `catalog`；搜索眉标应为 `// SEARCH / 当季` | 先 `npm run service:stop && npm run service:start`（或 `npm run service:install`）重启常驻服务加载新代码，再 `npm run refresh` 重建含目录的缓存，最后 `unset HOSO_DATA_DIR && npm run build:standalone`（PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）；目录查询失败会整轮失败并保留旧缓存，按网络/AniList 限流排查 | 搜索命中目录分组「本季其他作品」与「本周无排期（M 部）」，无 `catalog` 旧缓存仍零报错 |
+| 搜索不到本季已完结/本周无排期作品 | 确认常驻服务已加载含目录的新代码（health 的 `version` 与 `npm run service:status`），以及 `<DATA_DIR>/data/schedule.json` 是否含顶层 `catalog`；搜索眉标应为 `// SEARCH` | 先 `npm run service:stop && npm run service:start`（或 `npm run service:install`）重启常驻服务加载新代码，再 `npm run refresh` 重建含目录的缓存，最后 `unset HOSO_DATA_DIR && npm run build:standalone`（PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）；目录查询失败会整轮失败并保留旧缓存，按网络/AniList 限流排查 | 搜索命中目录分组「本周无排期（M 部）」，无 `catalog` 旧缓存仍零报错 |
 | 更新按钮一直忙碌 | health `refreshing` 与 `lastAttempt`；日志是否有锁/挂死 | 等 55 秒；挂死由看门狗 90 秒检测重启；或 `npm run refresh` 看错误 | 请求返回 200 或可读错误 |
 
 说明：手动 `POST /api/refresh` 成功后有 10 秒冷却（失败也冷却，返回 429 与 `Retry-After`）；自动刷新、看门狗与 CLI 不受手动冷却限制。整轮刷新硬上限 55 秒，单请求超时 15 秒，最多 3 次尝试并带退避与抖动；AniList 限流（429）会按 `Retry-After` 等待，本机时钟偏差超过 5 分钟只告警不擅自改系统时间。代理设置用 `HOSO_HTTPS_PROXY`，诊断只报告“代理：已启用/未启用”，不写代理 URL 或明文凭据。
@@ -36,13 +36,13 @@
 
 ## 追番记录（浏览器本地）
 
-主页放送行右侧「追番」、详情弹窗开关与侧栏「// FOLLOWING / 我的追番」共享同一份清单，按 AniList `mediaId` 去重，展示中文名与本周最近未播时间/话数；已追但本周无排期或全部已播的作品（含当季目录作品）排在末尾标「本周无待播」，可在侧栏点开详情或直接取消。
+主页放送行右侧「追番」、详情弹窗开关与「// FOLLOWING / 我的追番」面板（眉标 `// FOLLOWING`；桌面在侧栏，窄屏不超过 900px 时有追番才置顶在列表上方、无追番不显示）共享同一份清单，按 AniList `mediaId` 去重，展示中文名与本周最近未播时间/话数；已追但本周无排期或全部已播的作品（含当季目录作品）排在末尾标「本周无待播」，可在侧栏点开详情或直接取消。
 
 ## 当季目录搜索与缓存兼容
 
-搜索眉标 `// SEARCH / 当季`、副文案「搜索范围为当季作品目录；点击任意日期退出搜索」：提交关键词后在全周 `items` 与顶层 `catalog` 中按中文标题、原名、罗马字、英文名与别名匹配，点击任意日期退出搜索。
+搜索眉标 `// SEARCH`：提交关键词后在全周 `items` 与顶层 `catalog` 中按中文标题、原名、罗马字、英文名与别名匹配，标题旁计数显示「本周 X / 其他 Y」；点击任意日期退出搜索并保留已选类型筛选。搜索加类型组合无结果时提供「清除类型，保留搜索」（主）与「清空全部」（次）两个按钮。
 
-- **分组规则**：目录命中以独立分组（眉标 `// SEASON CATALOG`，标题「本季其他作品」与「本周无排期（M 部）」两段以间隔点相连）显示在本周结果下方；只收 `mediaId` 不在本周 `items` 中的条目，按目录热度顺序去重，并按当前类型筛选联动；本周 0 命中但目录有命中时不显示空态。目录行时间列固定「本周无排期」、状态列按 AniList 原值映射（如「已完结」），详情首行「本周无排期」，不调用 `getAiringStatus`、不显示伪造播出时间；目录行可追番，侧栏以目录补齐中文名并标「本周无待播」。
+- **分组规则**：目录命中以独立分组（眉标 `// SEASON CATALOG`，标题「本周无排期（M 部）」）显示在本周结果下方；只收 `mediaId` 不在本周 `items` 中的条目，按目录热度顺序去重，并按当前类型筛选联动；本周 0 命中但目录有命中时不显示空态。目录行左列显示开播日期（`MM.DD` 加「开播」或「开播日未定」）、右侧状态徽标仅在有中文映射时显示，详情显示「本周无排期」小注而非播出时间字段，不调用 `getAiringStatus`、不显示伪造播出时间；目录行可追番，侧栏以目录补齐中文名并标「本周无待播」。
 - **目录元数据维护**：`data/schedule.json` 顶层 `catalog` 为可选作品级数组，与 `items` 同源（不含 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`），不参与 `dayCounts`/`weekTotal`/`weekMediaTotal`、`meta.sources.bangumiData` 命中统计、看板与统计口径；`meta.refreshTimezone` 仍为 `Asia/Shanghai`、`autoRefreshTime` 仍为 `04:00`。目录查询失败沿用 AniList 致命策略：整轮刷新失败、保留旧缓存，不静默发布空目录。每季补译与两套覆盖率脚本检查都覆盖 `items + catalog ?? []`（按 `mediaId` 去重），新增目录作品的中文标题与中文简介同样按「中文简介与每季补译」维护，刷新后重建 standalone 即可在离线 HTML 中搜索。
 - **旧缓存兼容**：`schemaVersion` 保持 `1`，无 `catalog` 的旧响应/旧缓存合法；前端一律 `data.catalog ?? []` 兜底，按日列表正常、搜索退化为仅本周、页面零报错，等待下一次刷新自动补齐目录。
 - **合并部署顺序（不可逆）**：合并含当季目录的代码后，常驻 Windows 服务仍运行旧版 `server/runtime.js`（本次 diff 未升级 `package.json` 版本号，diff 无版本升级触发），下一次 04:00 自动刷新会按旧代码重写 `data/schedule.json` 并丢弃 CLI 刚生成的 `catalog`，导致已安装用户「搜索目录时有时无」。必须严格按 `npm run service:stop && npm run service:start`（或 `npm run service:install`）加载新代码 → `npm run refresh` 生成含目录的缓存 → `unset HOSO_DATA_DIR && npm run build:standalone` 重建离线单文件的顺序执行（PowerShell 清除环境变量用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）。顺序不可逆：未重启服务就先 `npm run refresh`，旧服务在下次 04:00 仍会用旧代码覆盖并抹掉 `catalog`；旧代码未加载前重建 standalone 也只能内嵌无目录的旧快照。

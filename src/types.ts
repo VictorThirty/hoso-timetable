@@ -217,7 +217,7 @@ export interface UiError {
 
 /** 全局黄旗提示（同一时刻只显示最高优先级一条）。 */
 export interface GlobalNotice {
-  priority: 3 | 4 | 5 | 6;
+  priority: 3 | 4 | 5;
   flag: '注意' | '失败';
   text: string;
 }

@@ -124,14 +124,14 @@ export function clearSearch(state, items) {
   };
 }
 
-/** 点击七日轨日期：清空搜索/类型，followToday = (day === todayWeekday)。 */
+/** 点击七日轨日期：清空搜索、保留已选类型，followToday = (day === todayWeekday)。 */
 export function selectDay(state, day, todayWeekday) {
   return {
     ...state,
     day,
     query: '',
     submittedQuery: '',
-    genre: ALL_GENRES,
+    genre: normalizeGenre(state.genre),
     followToday: day === todayWeekday,
   };
 }
@@ -315,7 +315,7 @@ export function getEmptyState(input = {}) {
         return {
           key: 'day-empty-today',
           message: `${dayZh}没有记录到放送。`,
-          detail: `今天还有 ${todayCount} 条更新。`,
+          detail: `今天还有 ${todayCount} 次更新。`,
           actions: [{ label: '回到今天', type: 'goto-today' }],
         };
       }
@@ -345,14 +345,16 @@ export function getEmptyState(input = {}) {
     return null;
   }
 
-  // 搜索模式（设计 §5.6：searchMode && displayed.length===0 && genre!=='全部' → 合并空态，
-  // 不论关键词本身是否 0 命中；合并空态只给一个“清除搜索与筛选”按钮，一次清两层）
+  // 搜索 + 类型组合无结果：优先保留关键词只清类型，次动作清空全部。
   if (displayed.length > 0) return null;
   if (genreActive) {
     return {
       key: 'search-genre-empty',
       message: `没有找到同时符合「${submittedQuery}」和「${genre}」的作品。`,
-      actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+      actions: [
+        { label: '清除类型，保留搜索', type: 'clear-genre' },
+        { label: '清空全部', type: 'clear-search-and-genre' },
+      ],
     };
   }
   return {
@@ -362,17 +364,21 @@ export function getEmptyState(input = {}) {
   };
 }
 
-/** 错误信息去掉句末句号后再由模板补一个“。”，避免出现“。。”。 */
-function trimMessageSentence(message) {
+/** 展示层错误清洗：剔除服务端「已保留上次缓存」内部实现措辞并清理标点。 */
+export function cleanErrorMessage(message) {
   const text = asText(message).trim();
-  if (text === '') return '未知错误';
-  return text.replace(/[。.]+$/u, '');
+  if (!text) return '';
+  const cleaned = text.replace(/[，,、；;\s]*已保留上次缓存[。.]?/gu, '');
+  return cleaned
+    .replace(/^[，,、；;]+/u, '')
+    .replace(/[，,、；;\s]+$/u, '')
+    .replace(/[。.]+$/u, '')
+    .trim();
 }
 
 /**
- * 全局黄旗提示（设计 §5.6，只返回最高优先级一条）：
- * 3 = isStale && lastError；4 = isStale && !lastError；5 = !isStale && lastError；
- * 6 = refreshing && !modalOpen。级别 3/5 flag='失败'，4/6 flag='注意'。
+ * 全局黄旗提示（只返回最高优先级一条；手动后台刷新不弹横幅）：
+ * 3 = isStale && lastError；4 = isStale && !lastError；5 = !isStale && lastError。
  */
 export function getGlobalNotice(input = {}) {
   const source = input && typeof input === 'object' ? input : {};
@@ -380,40 +386,39 @@ export function getGlobalNotice(input = {}) {
   if (!meta) return null;
 
   const refreshing = Boolean(source.refreshing);
-  const modalOpen = Boolean(source.modalOpen);
   const rollover = source.rollover && typeof source.rollover === 'object' ? source.rollover : null;
   const waiting = Boolean(rollover && rollover.waiting);
   const timedOut = Boolean(rollover && rollover.timedOut);
   const isStale = Boolean(meta.isStale);
   const lastError = meta.lastError && typeof meta.lastError === 'object' ? meta.lastError : null;
-  const errorText = lastError ? trimMessageSentence(lastError.message) : '';
-  const dataTime = formatDateTimeDot(meta.generatedAt) || '尚未成功';
+  const formatted = formatDateTimeDot(meta.generatedAt);
+  const dataTime = formatted ? formatted.slice(5) : '上次更新';
 
   if (isStale && lastError) {
+    const reason = cleanErrorMessage(lastError.message);
     return {
       priority: 3,
       flag: '失败',
-      text: `缓存还属于上一周，且自动更新失败：${errorText}。你看到的是 ${dataTime} 的数据。`,
+      text: reason
+        ? `本周新排期更新失败：${reason}，当前显示 ${dataTime} 的排期`
+        : `本周新排期暂未更新成功，当前显示 ${dataTime} 的排期`,
     };
   }
   if (isStale) {
     if (waiting || refreshing) {
-      return { priority: 4, flag: '注意', text: '缓存还属于上一周，正在载入本周数据…' };
+      return { priority: 4, flag: '注意', text: `正在载入本周新排期，当前显示 ${dataTime} 的排期` };
     }
     if (timedOut) {
-      return { priority: 4, flag: '注意', text: '缓存还属于上一周，等待新数据超时，可点击更新数据。' };
+      return { priority: 4, flag: '注意', text: `本周新排期等待超时，当前显示 ${dataTime} 的排期` };
     }
-    return { priority: 4, flag: '注意', text: '缓存还属于上一周，可点击更新数据。' };
+    return { priority: 4, flag: '注意', text: `本周新排期尚未就绪，当前显示 ${dataTime} 的排期` };
   }
   if (lastError) {
     return {
       priority: 5,
-      flag: '失败',
-      text: `每天 04:00 的自动更新失败：${errorText}。正在使用 ${dataTime} 的数据。`,
+      flag: '注意',
+      text: `自动刷新暂未成功，当前显示 ${dataTime} 的排期`,
     };
-  }
-  if (refreshing && !modalOpen) {
-    return { priority: 6, flag: '注意', text: '正在更新数据，当前显示的是上次缓存。' };
   }
   return null;
 }

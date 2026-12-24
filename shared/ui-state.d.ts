@@ -142,9 +142,10 @@ export interface GetGlobalNoticeInput {
 }
 
 export interface UiGlobalNotice {
-  priority: 3 | 4 | 5 | 6;
+  priority: 3 | 4 | 5;
   flag: '注意' | '失败';
   text: string;
 }
 
+export function cleanErrorMessage(message: unknown): string;
 export function getGlobalNotice(input: GetGlobalNoticeInput): UiGlobalNotice | null;

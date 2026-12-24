@@ -54,13 +54,11 @@ export function FollowPanel({
         <p className="hoso-side-count ef-field">已追 {view.length} 部</p>
       </div>
       {view.length === 0 ? (
-        <p className="hoso-side-sentence hoso-follow-empty">
-          还没有追番，点击放送行右侧「追番」即可加入
-        </p>
+        <p className="hoso-side-sentence hoso-follow-empty">还没有追番</p>
       ) : (
         <ul className="hoso-follow-list">
           {view.map(({ mediaId, title, nextItem, catalogItem }) => {
-            const displayTitle = title || `作品 #${mediaId}`;
+            const displayTitle = title || '未收录作品';
             const detailItem = nextItem ?? catalogItem ?? null;
             const whenText = nextItem ? formatNextBroadcast(nextItem) : '本周无待播';
             const content = (

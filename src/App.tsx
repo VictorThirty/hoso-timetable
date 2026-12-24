@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react';
 import { CommandBar } from './components/CommandBar';
 import { DetailDialog } from './components/DetailDialog';
 import { EmptyState } from './components/EmptyState';
+import { FollowPanel } from './components/FollowPanel';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
 import { Notice } from './components/Notice';
@@ -14,9 +15,11 @@ import { Skeleton, UnknownProgress } from './components/Skeleton';
 import { TodayBoard } from './components/TodayBoard';
 import { WeekRail } from './components/WeekRail';
 import { useFollows } from './hooks/useFollows';
+import { useMediaQuery } from './hooks/useMediaQuery';
 import { useScheduleController } from './hooks/useScheduleController';
-import { buildNextUpView, getBoardProgress } from './lib/airing';
+import { getBoardProgress } from './lib/airing';
 import { formatDateTimeDot } from '../shared/format.js';
+import { cleanErrorMessage } from '../shared/ui-state.js';
 
 type Theme = 'light' | 'dark';
 
@@ -67,6 +70,7 @@ export default function App() {
     doneNonce,
     refreshOpen,
     refresh,
+    initialRetrying,
     detail,
     refreshing,
     liveMessage,
@@ -115,26 +119,16 @@ export default function App() {
     phase === 'ready' && weekDays.length > 0 ? (weekDays[todayWeekday - 1] ?? weekDays[0] ?? null) : null;
   const ready = phase === 'ready' && data !== null && effectiveMeta !== null && today !== null && meta !== null;
 
-  // 看板真实进度只算一次（唯一数据源）：首屏“已播 X/Y”与今日看板共用，避免两处派生不一致。
   const boardProgress = getBoardProgress(data?.items, nowMs);
-
-  // 看板是否渲染了“下一部/正在播出”主条目：决定侧栏卡片是否改用墨底纸字倒计时。
-  let boardShowsNext = false;
-  if (ready && data) {
-    const view = buildNextUpView(data.items, nowMs);
-    boardShowsNext = view.mode === 'next' || (view.mode === 'airing' && view.primary !== null);
-  }
+  const narrowFollowLayout = useMediaQuery('(max-width: 900px)');
 
   const refreshDialog = refreshOpen ? (
     <RefreshDialog
       open={refreshOpen}
-      authRequired={Boolean(meta?.authRequired)}
+      authRequired={Boolean(meta?.authRequired) || (phase === 'failed' && loadError?.code === 'auth_failed')}
       cooldownSec={cooldownSec}
       state={refresh.state}
-      result={refresh.result}
       error={refresh.error}
-      lastSuccessAt={meta?.generatedAt ?? null}
-      nextRefreshAt={meta?.nextRefreshAt ?? null}
       onStart={actions.startRefresh}
       onRetry={actions.retryRefresh}
       onClose={actions.closeRefresh}
@@ -152,6 +146,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={toggleTheme}
         refreshing={refreshing}
+        cooldownSec={cooldownSec}
         doneNonce={doneNonce}
         onOpenRefresh={actions.openRefresh}
       />
@@ -167,18 +162,12 @@ export default function App() {
             <div className="hoso-wrap hoso-top">
               <Hero
                 weekNumber={meta.weekNumber}
-                seasonLabelEn={meta.seasonLabelEn}
+                seasonLabel={meta.seasonLabel}
                 weekStartDate={meta.weekStartDate}
                 weekEndDate={meta.weekEndDate}
-                seasonTotal={meta.seasonTotal}
-                weekTotal={meta.weekTotal}
-                items={data.items}
-                weekDays={weekDays}
-                progress={boardProgress}
               />
               <TodayBoard
                 nowMs={nowMs}
-                weekDays={weekDays}
                 today={today}
                 items={data.items}
                 progress={boardProgress}
@@ -197,11 +186,23 @@ export default function App() {
                 {notice ? (
                   <Notice
                     flag={notice.flag}
-                    alert={notice.priority === 3 || notice.priority === 5}
+                    alert={notice.flag === '失败'}
                     className="hoso-global-notice"
                   >
                     {notice.text}
                   </Notice>
+                ) : null}
+                {narrowFollowLayout && followedIds.size > 0 ? (
+                  <div className="hoso-follow-top">
+                    <FollowPanel
+                      items={data.items}
+                      catalog={data.catalog ?? []}
+                      followedIds={followedIds}
+                      nowMs={nowMs}
+                      onOpenDetail={actions.openDetail}
+                      onToggleFollow={toggleFollow}
+                    />
+                  </div>
                 ) : null}
                 <ScheduleSection
                   items={data.items}
@@ -232,7 +233,7 @@ export default function App() {
                 items={data.items}
                 catalog={data.catalog ?? []}
                 nowMs={nowMs}
-                boardShowsNext={boardShowsNext}
+                showFollowPanel={!narrowFollowLayout}
                 lastSuccessAt={meta.generatedAt ?? null}
                 nextRefreshAt={meta.nextRefreshAt ?? null}
                 followedIds={followedIds}
@@ -275,30 +276,25 @@ export default function App() {
             <p className="ef-eyebrow hoso-failed-eyebrow">
               <span aria-hidden="true">// </span>
               <span lang="en">UNAVAILABLE</span>
-              <span aria-hidden="true"> / </span>
-              <span>数据未到达</span>
             </p>
             <h2 id="failed-title" className="hoso-failed-h2">
-              数据暂时没有到达
+              暂时拿不到排期
             </h2>
             <Notice flag="失败" alert className="hoso-failed-notice">
-              {loadError?.message ?? '更新失败，请稍后重试。'}
+              {cleanErrorMessage(loadError?.message) || '暂时无法载入排期，请稍后重试'}
             </Notice>
-            <p className="hoso-failed-attempt">
-              上次尝试：{loadError?.attemptedAt ? formatDateTimeDot(loadError.attemptedAt) || '时间未知' : '尚未记录'}
-            </p>
+            {loadError?.attemptedAt ? (
+              <p className="hoso-failed-attempt">上次尝试：{formatDateTimeDot(loadError.attemptedAt)}</p>
+            ) : null}
             <div className="ef-actions hoso-failed-actions">
               <button
                 type="button"
                 className="ef-btn go hoso-failed-retry"
-                aria-busy={refreshing}
-                disabled={refreshing || cooldownSec > 0}
-                onClick={actions.retryRefresh}
+                aria-busy={initialRetrying}
+                disabled={initialRetrying || refreshing || cooldownSec > 0}
+                onClick={() => actions.retryInitial()}
               >
-                {refreshing ? '更新中' : '重试更新'}
-              </button>
-              <button type="button" className="ef-btn hoso-failed-reload" onClick={actions.reload}>
-                重新载入
+                {initialRetrying ? '重试中…' : '重试'}
               </button>
             </div>
             {cooldownSec > 0 ? (
@@ -316,7 +312,7 @@ export default function App() {
       {phase !== 'loading' ? <Footer /> : null}
 
       {toast ? (
-        <div className="ef-toast hoso-toast" role="status" aria-live="polite">
+        <div className="ef-toast hoso-toast">
           {toast.text}
         </div>
       ) : null}
