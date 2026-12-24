@@ -233,6 +233,8 @@ export default function App() {
                 boardShowsNext={boardShowsNext}
                 lastSuccessAt={meta.generatedAt ?? null}
                 nextRefreshAt={meta.nextRefreshAt ?? null}
+                followedIds={followedIds}
+                onToggleFollow={toggleFollow}
                 onOpenDetail={actions.openDetail}
               />
             </div>
