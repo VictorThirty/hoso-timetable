@@ -17,7 +17,7 @@
 | 升级失败 | 查看 `install.log` 最后失败步骤；`dist.prev`/旧启动器是否恢复；旧服务是否在跑 | 修复后重跑 `npm run service:install`；手动恢复：把 `dist.prev` 改回 `dist` 并按旧 `install-state.json` 启动 | 旧/新版本 health 正常 |
 | 卸载后仍有进程/自启 | `npm run service:status`；任务计划程序；启动文件夹 | 再跑一次 `npm run service:uninstall`（默认保留数据，不加任何清除选项），再按「卸载与残留处理」逐项手动核对任务、启动项、端口与残留进程；结束残留前先确认命令行路径，绝不为清残留删除数据目录 | 任务/快捷方式/端口全部消失，`data/`、`cache/`、`logs/`、`runtime/` 仍保留 |
 | 页面中文名多为原名 | 查 `meta.sources.bangumiData.mode` 与 unmatched；doctor 看 jsDelivr | 会自动用本地快照；检查 `node_modules/bangumi-data` 是否完整、重新安装 | mode 非 `none`，中文命中恢复 |
-| 搜索不到本季已完结/本周无排期作品 | 确认缓存 `<DATA_DIR>/data/schedule.json` 是否含顶层 `catalog`；搜索眉标应为 `// SEARCH / 当季` | 旧缓存无 `catalog` 时仅搜本周：跑 `npm run refresh` 重建含目录的缓存并重建 standalone；目录查询失败会整轮失败并保留旧缓存，按网络/AniList 限流排查 | 搜索命中目录分组「本季其他作品 · 本周无排期（M 部）」，无 `catalog` 旧缓存仍零报错 |
+| 搜索不到本季已完结/本周无排期作品 | 确认缓存 `<DATA_DIR>/data/schedule.json` 是否含顶层 `catalog`；搜索眉标应为 `// SEARCH / 当季` | 旧缓存无 `catalog` 时仅搜本周：跑 `npm run refresh` 重建含目录的缓存并重建 standalone；目录查询失败会整轮失败并保留旧缓存，按网络/AniList 限流排查 | 搜索命中目录分组「本季其他作品」与「本周无排期（M 部）」，无 `catalog` 旧缓存仍零报错 |
 | 更新按钮一直忙碌 | health `refreshing` 与 `lastAttempt`；日志是否有锁/挂死 | 等 55 秒；挂死由看门狗 90 秒检测重启；或 `npm run refresh` 看错误 | 请求返回 200 或可读错误 |
 
 说明：手动 `POST /api/refresh` 成功后有 10 秒冷却（失败也冷却，返回 429 与 `Retry-After`）；自动刷新、看门狗与 CLI 不受手动冷却限制。整轮刷新硬上限 55 秒，单请求超时 15 秒，最多 3 次尝试并带退避与抖动；AniList 限流（429）会按 `Retry-After` 等待，本机时钟偏差超过 5 分钟只告警不擅自改系统时间。代理设置用 `HOSO_HTTPS_PROXY`，诊断只报告“代理：已启用/未启用”，不写代理 URL 或明文凭据。
@@ -42,7 +42,7 @@
 
 搜索眉标 `// SEARCH / 当季`、副文案「搜索范围为当季作品目录；点击任意日期退出搜索」：提交关键词后在全周 `items` 与顶层 `catalog` 中按中文标题、原名、罗马字、英文名与别名匹配，点击任意日期退出搜索。
 
-- **分组规则**：目录命中以独立分组「`// SEASON CATALOG` / 本季其他作品 · 本周无排期（M 部）」显示在本周结果下方；只收 `mediaId` 不在本周 `items` 中的条目，按目录热度顺序去重，并按当前类型筛选联动；本周 0 命中但目录有命中时不显示空态。目录行时间列固定「本周无排期」、状态列按 AniList 原值映射（如「已完结」），详情首行「本周无排期」，不调用 `getAiringStatus`、不显示伪造播出时间；目录行可追番，侧栏以目录补齐中文名并标「本周无待播」。
+- **分组规则**：目录命中以独立分组（眉标 `// SEASON CATALOG`，标题「本季其他作品」与「本周无排期（M 部）」两段以间隔点相连）显示在本周结果下方；只收 `mediaId` 不在本周 `items` 中的条目，按目录热度顺序去重，并按当前类型筛选联动；本周 0 命中但目录有命中时不显示空态。目录行时间列固定「本周无排期」、状态列按 AniList 原值映射（如「已完结」），详情首行「本周无排期」，不调用 `getAiringStatus`、不显示伪造播出时间；目录行可追番，侧栏以目录补齐中文名并标「本周无待播」。
 - **目录元数据维护**：`data/schedule.json` 顶层 `catalog` 为可选作品级数组，与 `items` 同源（不含 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`），不参与 `dayCounts`/`weekTotal`/`weekMediaTotal`、`meta.sources.bangumiData` 命中统计、看板与统计口径；`meta.refreshTimezone` 仍为 `Asia/Shanghai`、`autoRefreshTime` 仍为 `04:00`。目录查询失败沿用 AniList 致命策略：整轮刷新失败、保留旧缓存，不静默发布空目录。每季补译与两套覆盖率脚本检查都覆盖 `items + catalog ?? []`（按 `mediaId` 去重），新增目录作品的中文标题与中文简介同样按「中文简介与每季补译」维护，刷新后重建 standalone 即可在离线 HTML 中搜索。
 - **旧缓存兼容**：`schemaVersion` 保持 `1`，无 `catalog` 的旧响应/旧缓存合法；前端一律 `data.catalog ?? []` 兜底，按日列表正常、搜索退化为仅本周、页面零报错，等待下一次刷新自动补齐目录。
 
