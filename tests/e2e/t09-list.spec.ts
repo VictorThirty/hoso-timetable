@@ -384,8 +384,8 @@ test('[T09-IME] 组合输入期间不筛选，compositionend 150ms 后出全周�
   const hits = filterSearch(sortItems(body.items), '药屋');
   expect(hits).toHaveLength(3);
   await expect(rows).toHaveCount(hits.length);
-  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 全周');
-  await expect(page.locator('.hoso-sched-sub')).toContainText('搜索范围为全周；点击任意日期退出搜索');
+  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 当季');
+  await expect(page.locator('.hoso-sched-sub')).toContainText('搜索范围为当季作品目录；点击任意日期退出搜索');
   await expect(page.locator('.hoso-sched-count')).toHaveText('3 条');
   await expect(status).toHaveText('搜索「药屋」，全周共 3 条结果');
 
@@ -560,7 +560,7 @@ test('[T09-GENRE] 固定全周候选、更多/收起、选中项置顶、0 计�
   const input = page.locator('input[type="search"]');
   await input.fill('药屋');
   await expect(title).toHaveText('搜索结果');
-  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 全周');
+  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 当季');
   await expect(page.locator('.hoso-sched-count')).toHaveText('0 条');
   await expect(status).toHaveText('搜索「药屋」，已筛选「机甲」，0 条结果');
   await expect(page.locator('.sched-list')).toHaveCount(0);
@@ -575,7 +575,7 @@ test('[T09-GENRE] 固定全周候选、更多/收起、选中项置顶、0 计�
   await mechaZero.click();
   await expect(page.locator('.hoso-sched-count')).toHaveText('3 条');
   await expect(rows).toHaveCount(3);
-  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 全周');
+  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 当季');
   await expect(status).toHaveText('已取消类型筛选，搜索「药屋」 3 条更新');
 
   // 移动端（≤720）：直接档 5 个 + 全部；chip 高 44；展开后列出全部

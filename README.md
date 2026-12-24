@@ -27,7 +27,7 @@ npm run doctor           # 只读诊断，逐项 [OK]/[WARN]/[FAIL]
 npm run typecheck        # tsc --noEmit
 npm test                 # 离线单测：node --test "server/__tests__/*.test.js"
 npm run verify           # typecheck + 离线测试 + build
-npm run test:e2e         # build + Playwright（P1–P18，离线拦截 /api/*）
+npm run test:e2e         # build + Playwright（P1–P18 与 T12，离线拦截 /api/*）
 npm run test:live        # 可选联网冒烟：AniList 极简查询 + jsDelivr HEAD，60 秒总超时
 npm run build:standalone # 生成可双击打开的 番剧时间表.html（离线快照）
 ```
@@ -59,9 +59,17 @@ npm run build:standalone  # 再把缓存镶进 番剧时间表.html
 
 ## 追番清单
 
-主页放送行右侧的「追番」按钮、详情弹窗内的开关与侧栏「// FOLLOWING / 我的追番」面板三处实时同步：按 AniList `mediaId` 去重，列出中文名与本周最近未播的北京时间/话数；已追但本周无排期或全部已播的作品排在末尾并标「本周无待播」，仍可在面板内取消。
+主页放送行右侧的「追番」按钮、详情弹窗内的开关与侧栏「// FOLLOWING / 我的追番」面板三处实时同步：按 AniList `mediaId` 去重，列出中文名与本周最近未播的北京时间/话数；已追但本周无排期或全部已播的作品（含当季目录中的作品）排在末尾并标「本周无待播」，仍可在面板内点开详情或取消。
 
 清单只存在当前浏览器 `localStorage['hoso-follows']`，值为正整数 `mediaId` 去重数组的 JSON（如 `[810001,810076]`），不写服务端、不随 `<DATA_DIR>` 备份；换浏览器、换设备或清空站点数据会丢失记录。双击离线单文件 `番剧时间表.html` 同样可以追番与取消，记录遵循浏览器对本地文件的存储策略。
+
+## 当季目录与搜索
+
+搜索框（眉标 `// SEARCH / 当季`，副文案「搜索范围为当季作品目录；点击任意日期退出搜索」）覆盖**当季作品目录**：既搜本周 `items`，也搜顶层 `catalog` 中本季已完结、本周无排期的作品，匹配字段为中文标题、原名、罗马字、英文名与别名；点击任意日期退出搜索。
+
+- **分组展示**：目录命中以独立分组「`// SEASON CATALOG` / 本季其他作品 · 本周无排期（M 部）」显示在本周结果下方，时间列固定「本周无排期」、状态列按 AniList 原值映射（如「已完结」），不构造播出时刻、不调用 `getAiringStatus`；点开详情首行同样显示「本周无排期」，中文简介与追番均可用。目录分组只收 `mediaId` 不在本周 `items` 中的条目，按目录热度顺序去重；类型筛选同时作用于目录命中，本周 0 命中但目录有命中时不显示空态。
+- **目录元数据**：缓存 `data/schedule.json` 顶层 `catalog` 是可选的作品级数组（与 `items` 同源，不含 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`），不参与 `dayCounts`/`weekTotal`/`weekMediaTotal` 与 `meta.sources.bangumiData` 命中统计，也不改变本周放送列表、看板与统计口径。目录查询失败沿用 AniList 致命策略：整轮刷新失败、保留旧缓存，不静默发布空目录。
+- **旧缓存兼容**：`schemaVersion` 保持 `1`，无 `catalog` 字段的旧缓存仍合法；前端一律 `data.catalog ?? []` 兜底，按日列表与仅本周搜索照常工作，离线单文件内联的同一份文档也可搜目录。
 
 ## 中文简介与每季补译
 
@@ -95,7 +103,7 @@ npm run build:standalone  # 再把缓存镶进 番剧时间表.html
 npm run descriptions:check
 ```
 
-脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中的不同 `mediaId` 与简介库，输出「中文简介覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 英文简介预览`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
+脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中当季目录（`items` 与可选 `catalog ?? []` 合并后按 `mediaId` 去重）与简介库，输出「中文简介覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 英文简介预览`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
 
 新增或修正条目：在 `entries` 中按 `mediaId` 增改，保持 `version: 1`，不要删除已有条目；先用 `npm run descriptions:check` 拿到缺失列表，逐条按来源规则补齐后再跑一次确认 100% 覆盖。服务端每次刷新都会重新读取简介库，因此常驻服务无需重启即可生效；若服务未运行，先 `npm run service:stop && npm run service:start && npm run refresh`。
 
@@ -124,7 +132,7 @@ npm run descriptions:check
 npm run titles:check
 ```
 
-脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中 `title` 仍非中文（不含汉字，或含平假名/片假名——含「日文汉字＋假名」混排）且标题库未收录的 `mediaId`，输出「非中文标题覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 罗马字`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
+脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中当季目录（`items` 与可选 `catalog ?? []` 合并后按 `mediaId` 去重）里 `title` 仍非中文（不含汉字，或含平假名/片假名——含「日文汉字＋假名」混排）且标题库未收录的 `mediaId`，输出「非中文标题覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 罗马字`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
 
 新增或修正条目：在 `entries` 中按 `mediaId` 增改，保持 `version: 1`，不要删除已有条目；先用 `npm run titles:check` 拿到缺失列表，逐条按来源规则补齐后再跑一次确认 100% 覆盖。改库后先用 `npm run refresh` 刷新缓存，再按下方命令重建 standalone（`npm run build:standalone`）。
 
@@ -138,7 +146,7 @@ CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
 
 注意 `npm test` 会因既有缺陷覆盖 `番剧时间表.html`，所以测试之后必须再次执行 `npm run build:standalone`。
 
-每季自动补译由 WorkBuddy 定时任务「每季新番中文简介补译」承担（每周一 09:00 触发，状态 ACTIVE）：先取北京时间月份，只有 **1、4、7、10 月**才运行 `npm run descriptions:check` 与 `npm run titles:check`，分别补齐当季新番缺失的中文简介与中文标题，并完成验收、刷新缓存与 standalone 重建；其余月份直接结束，不写任何文件、不运行命令。
+每季自动补译由 WorkBuddy 定时任务「每季新番中文简介补译」承担（每周一 09:00 触发，状态 ACTIVE）：先取北京时间月份，只有 **1、4、7、10 月**才运行 `npm run descriptions:check` 与 `npm run titles:check`，分别补齐当季新番（含 `catalog` 中本周无排期的作品）缺失的中文简介与中文标题，并完成验收、刷新缓存与 standalone 重建；其余月份直接结束，不写任何文件、不运行命令。
 
 ## 数据目录与重置
 
@@ -146,7 +154,7 @@ CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
 
 | 相对路径 | 用途 |
 | --- | --- |
-| `data/schedule.json` | 校验通过的周排期快照（契约 `shared/schedule.schema.json`，`schemaVersion:1`） |
+| `data/schedule.json` | 校验通过的周排期快照（契约 `shared/schedule.schema.json`，`schemaVersion:1`，顶层可选 `catalog` 为当季作品目录） |
 | `data/status.json` | 刷新状态、自动补刷退避进度 |
 | `data/refresh.lock` | 单飞刷新锁 |
 | `cache/` | bangumi-data 远端快照缓存（含 ETag） |

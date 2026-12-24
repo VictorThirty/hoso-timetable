@@ -121,7 +121,7 @@ test('[P3] 中文 IME 搜索', async ({ page }) => {
   const hits = filterSearch(sortItems(body!.items), '药屋');
   expect(hits).toHaveLength(3);
   await expect(rows(page)).toHaveCount(hits.length);
-  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 全周');
+  await expect(page.locator('.hoso-sched-eyebrow')).toContainText('// SEARCH / 当季');
   // 顺序与 filterSearch 一致，每行带星期标签
   for (let i = 0; i < hits.length; i += 1) {
     await expect(rows(page).nth(i).locator('.sched-title')).toHaveText(hits[i].title);
