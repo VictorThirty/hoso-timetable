@@ -229,6 +229,67 @@ test('不变量拒绝计数不符、跨周边界、重复 airingId、北京时�
   assert.ok(assertScheduleInvariants(badDerivedAiringAt).length > 0);
 });
 
+const CATALOG_SCHEDULE_KEYS = ['airingId', 'airingAt', 'episode', 'weekday', 'date', 'time'];
+
+function makeCatalogEntry(item, mediaId) {
+  const entry = structuredClone(item);
+  entry.mediaId = mediaId;
+  entry.siteUrl = `https://anilist.co/anime/${mediaId}`;
+  for (const key of CATALOG_SCHEDULE_KEYS) delete entry[key];
+  return entry;
+}
+
+test('catalog 可选数组：通过 schema 与不变量，拒绝重复 mediaId 与排期字段，旧缓存仍合法', () => {
+  const legacy = makeScheduleDoc({ name: 'ready' });
+  delete legacy.catalog;
+  assert.equal('catalog' in legacy, false);
+  assert.deepEqual(validateScheduleDoc(legacy), { ok: true, errors: [] });
+  assert.deepEqual(assertScheduleInvariants(legacy), []);
+
+  const doc = structuredClone(legacy);
+  doc.catalog = [
+    makeCatalogEntry(legacy.items[0], 910001),
+    makeCatalogEntry(legacy.items[1], 910002),
+    makeCatalogEntry(legacy.items[2], 910003),
+  ];
+  assert.deepEqual(validateScheduleDoc(doc), { ok: true, errors: [] });
+  assert.deepEqual(assertScheduleInvariants(doc), []);
+
+  const emptyCatalog = structuredClone(legacy);
+  emptyCatalog.catalog = [];
+  assert.deepEqual(validateScheduleDoc(emptyCatalog), { ok: true, errors: [] });
+  assert.deepEqual(assertScheduleInvariants(emptyCatalog), []);
+
+  const duplicate = structuredClone(doc);
+  duplicate.catalog[2].mediaId = duplicate.catalog[0].mediaId;
+  assert.equal(validateScheduleDoc(duplicate).ok, true);
+  assert.ok(
+    assertScheduleInvariants(duplicate).some((e) => e.includes('catalog') && e.includes('mediaId')),
+  );
+
+  const tooLarge = structuredClone(doc);
+  tooLarge.meta.seasonTotal = 1;
+  assert.ok(
+    assertScheduleInvariants(tooLarge).some((e) => e.includes('seasonTotal') && e.includes('catalog')),
+  );
+
+  for (const key of CATALOG_SCHEDULE_KEYS) {
+    const withScheduleField = structuredClone(doc);
+    withScheduleField.catalog[0][key] = legacy.items[0][key];
+    const result = validateScheduleDoc(withScheduleField);
+    assert.equal(result.ok, false, `catalog 不应允许排期字段 ${key}`);
+    assert.ok(result.errors.some((e) => e.includes('/catalog/0') && e.includes(key)));
+  }
+
+  const notArray = structuredClone(legacy);
+  notArray.catalog = {};
+  assert.equal(validateScheduleDoc(notArray).ok, false);
+
+  const missingWorkField = structuredClone(doc);
+  delete missingWorkField.catalog[0].title;
+  assert.equal(validateScheduleDoc(missingWorkField).ok, false);
+});
+
 test('夹具 ready 固定规模与特征（通过 schema 与不变量）', () => {
   const doc = makeScheduleDoc({ name: 'ready' });
   assert.equal(doc.schemaVersion, 1);

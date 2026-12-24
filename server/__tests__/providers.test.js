@@ -51,6 +51,19 @@ function seasonPage({ ids = [], hasNext = false }) {
   });
 }
 
+function seasonMediaPage({ media = [], hasNext = false, attempts = 1 } = {}) {
+  return anilistResponse(
+    { data: { Page: { pageInfo: { hasNextPage: hasNext }, media } } },
+    { attempts },
+  );
+}
+
+function mediaFieldLines(query) {
+  const match = /media(?:\([^)]*\))?\s*\{([\s\S]*?)\n\s*\}/.exec(query);
+  assert.ok(match, '查询缺少 media 字段集');
+  return match[1].split('\n').map((line) => line.trim()).filter(Boolean);
+}
+
 function makeWeek() {
   return { weekStartEpoch: 1000, weekEndEpoch: 2000 };
 }
@@ -174,7 +187,7 @@ test('AniList seasons 各自分页、按 ID 去重合并、不改 item 集合', 
   }
   assert.match(
     query,
-    /media\(season: \$season, seasonYear: \$seasonYear, type: ANIME, isAdult: false, sort: \[POPULARITY_DESC\]\)\s*\{\s*id\s*\}/,
+    /media\(season: \$season, seasonYear: \$seasonYear, type: ANIME, isAdult: false, sort: \[POPULARITY_DESC\]\)\s*\{\s*id\b/,
   );
   assert.equal(stub.calls[0].graphql, true);
   assert.equal(stub.calls[0].maxBytes, 2 * 1024 * 1024);
@@ -196,6 +209,128 @@ test('AniList seasons 各自分页、按 ID 去重合并、不改 item 集合', 
     (err) => err instanceof RefreshError && err.code === 'payload_too_large',
   );
   assert.equal(overflow.calls.length, 10);
+});
+
+test('SEASON_QUERY 的 media 字段集与周查询一致，包含标题/评分/简介等元数据', async () => {
+  const stub = makeStub([weekPage({ rows: [], hasNext: false }), seasonPage({ ids: [1], hasNext: false })]);
+  const provider = createAniListProvider({ fetchJson: stub.fetchJson, now: () => NOW });
+  const budget = createRefreshBudget(55_000, () => NOW);
+
+  await provider.fetchWeekSchedule({ week: makeWeek(), budget });
+  await provider.fetchSeasonMediaIds({ seasons: [{ season: 'FALL', seasonYear: 2026 }], budget });
+
+  const weekQuery = JSON.parse(stub.calls[0].body).query;
+  const seasonQuery = JSON.parse(stub.calls[1].body).query;
+  assert.deepEqual(mediaFieldLines(seasonQuery), mediaFieldLines(weekQuery));
+  for (const fragment of [
+    'media(season: $season, seasonYear: $seasonYear, type: ANIME, isAdult: false, sort: [POPULARITY_DESC])',
+    'title { romaji native english }',
+    'averageScore',
+    'description(asHtml: false)',
+    'coverImage { extraLarge large }',
+    'studios(isMain: true) { nodes { name } }',
+    'startDate { year month day }',
+  ]) {
+    assert.ok(seasonQuery.includes(fragment), `当季目录查询缺少片段：${fragment}`);
+  }
+});
+
+test('fetchSeasonCatalog 逐季分页、过滤非 ANIME/成人、按 ID 去重并按 attempts 累加请求数', async () => {
+  const seasons = [
+    { season: 'FALL', seasonYear: 2026 },
+    { season: 'WINTER', seasonYear: 2027 },
+  ];
+  const seasonsSnapshot = JSON.parse(JSON.stringify(seasons));
+  const m1 = { id: 1, type: 'ANIME', isAdult: false, title: { native: '作品一' } };
+  const m2 = { id: 2, type: 'ANIME', isAdult: false, title: { native: '作品二' } };
+  const m3 = { id: 3, type: 'ANIME', isAdult: false, title: { native: '作品三' } };
+  const m4 = { id: 4, type: 'ANIME', isAdult: false, title: { native: '作品四' } };
+  const stub = makeStub([
+    seasonMediaPage({
+      media: [
+        m1,
+        { id: 10, type: 'MANGA', isAdult: false },
+        { id: 11, type: 'ANIME', isAdult: true },
+        { id: 12, type: 'ANIME' },
+        { id: 'bad', type: 'ANIME', isAdult: false },
+      ],
+      hasNext: true,
+      attempts: 2,
+    }),
+    seasonMediaPage({ media: [m2, m1], hasNext: false }),
+    seasonMediaPage({ media: [m3], hasNext: true }),
+    seasonMediaPage({ media: [m4, m2], hasNext: false, attempts: 3 }),
+  ]);
+  const provider = createAniListProvider({ fetchJson: stub.fetchJson, now: () => NOW });
+
+  const res = await provider.fetchSeasonCatalog({
+    seasons,
+    budget: createRefreshBudget(55_000, () => NOW),
+  });
+
+  assert.equal(stub.calls.length, 4);
+  assert.deepEqual(
+    stub.calls.map((c) => JSON.parse(c.body).variables),
+    [
+      { page: 1, season: 'FALL', seasonYear: 2026 },
+      { page: 2, season: 'FALL', seasonYear: 2026 },
+      { page: 1, season: 'WINTER', seasonYear: 2027 },
+      { page: 2, season: 'WINTER', seasonYear: 2027 },
+    ],
+  );
+  assert.equal(stub.calls[0].graphql, true);
+  assert.equal(stub.calls[0].maxBytes, 2 * 1024 * 1024);
+  assert.deepEqual(res.media, [m1, m2, m3, m4]);
+  assert.equal(res.requests, 7);
+  assert.deepEqual(seasons, seasonsSnapshot);
+
+  const overflow = makeStub(
+    Array.from({ length: 10 }, () => seasonMediaPage({ media: [m1], hasNext: true })),
+  );
+  const provider2 = createAniListProvider({ fetchJson: overflow.fetchJson, now: () => NOW });
+  await assert.rejects(
+    provider2.fetchSeasonCatalog({
+      seasons: [{ season: 'FALL', seasonYear: 2026 }],
+      budget: createRefreshBudget(55_000, () => NOW),
+    }),
+    (err) => err instanceof RefreshError && err.code === 'payload_too_large',
+  );
+  assert.equal(overflow.calls.length, 10);
+});
+
+test('fetchSeasonCatalog 的 hasNextPage 非布尔或 media 非数组一律 bad_payload', async () => {
+  const budget = () => createRefreshBudget(55_000, () => NOW);
+  const seasons = [{ season: 'FALL', seasonYear: 2026 }];
+  const cases = [
+    { label: 'hasNextPage 缺失', pageInfo: {} },
+    { label: 'hasNextPage 为字符串', pageInfo: { hasNextPage: 'false' } },
+    { label: 'hasNextPage 为 null', pageInfo: { hasNextPage: null } },
+    { label: 'pageInfo 为 null', pageInfo: null },
+  ];
+
+  for (const { label, pageInfo } of cases) {
+    const badPageInfo = makeStub([
+      anilistResponse({ data: { Page: { pageInfo, media: [{ id: 1, type: 'ANIME', isAdult: false }] } } }),
+    ]);
+    const p1 = createAniListProvider({ fetchJson: badPageInfo.fetchJson, now: () => NOW });
+    await assert.rejects(
+      p1.fetchSeasonCatalog({ seasons, budget: budget() }),
+      (err) => err instanceof RefreshError && err.code === 'bad_payload',
+      `目录查询应拒绝：${label}`,
+    );
+    assert.equal(badPageInfo.calls.length, 1, `目录查询不应继续翻页：${label}`);
+
+    const badMedia = makeStub([
+      anilistResponse({ data: { Page: { pageInfo: { hasNextPage: false }, media: 'nope' } } }),
+    ]);
+    const p2 = createAniListProvider({ fetchJson: badMedia.fetchJson, now: () => NOW });
+    await assert.rejects(
+      p2.fetchSeasonCatalog({ seasons, budget: budget() }),
+      (err) => err instanceof RefreshError && err.code === 'bad_payload',
+      'media 非数组应拒绝',
+    );
+    assert.equal(badMedia.calls.length, 1);
+  }
 });
 
 test('AniList 缺 data.Page 或 GraphQL errors 失败，绝不当作空周', async () => {

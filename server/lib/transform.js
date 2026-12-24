@@ -387,7 +387,7 @@ function countSeasonMedia(seasonMediaIds) {
   return ids.size;
 }
 
-function buildItem(row, media, mediaId, match, descriptionLibrary = {}, titleLibrary = {}) {
+function buildMediaFields(media, mediaId, match, descriptionLibrary = {}, titleLibrary = {}) {
   const titleRaw = isPlainObject(media.title) ? media.title : {};
   const titleNative = typeof titleRaw.native === 'string' ? titleRaw.native : '';
   const titleRomaji = typeof titleRaw.romaji === 'string' ? titleRaw.romaji : '';
@@ -445,9 +445,6 @@ function buildItem(row, media, mediaId, match, descriptionLibrary = {}, titleLib
   const premiereSeason = PREMIERE_SEASONS.has(media.season) ? media.season : null;
   const premiereYear = Number.isInteger(media.seasonYear) ? media.seasonYear : null;
 
-  const airingAt = row.airingAt;
-  const slot = secondsToBeijingSlot(airingAt);
-
   // 中文简介：按 mediaId 查本地简介库；清洗规则同英文 description。
   const rawDescriptionEntry = isPlainObject(descriptionLibrary)
     ? descriptionLibrary[String(mediaId)]
@@ -466,7 +463,6 @@ function buildItem(row, media, mediaId, match, descriptionLibrary = {}, titleLib
       : null;
 
   return {
-    airingId: row.id,
     mediaId,
     idMal,
     title: finalTitle,
@@ -494,6 +490,15 @@ function buildItem(row, media, mediaId, match, descriptionLibrary = {}, titleLib
     descriptionZh,
     descriptionSource,
     descriptionSourceUrl,
+  };
+}
+
+function buildItem(row, media, mediaId, match, descriptionLibrary = {}, titleLibrary = {}) {
+  const airingAt = row.airingAt;
+  const slot = secondsToBeijingSlot(airingAt);
+  return {
+    airingId: row.id,
+    ...buildMediaFields(media, mediaId, match, descriptionLibrary, titleLibrary),
     airingAt,
     episode: normalizeEpisode(row.episode),
     weekday: slot.weekday,
@@ -523,6 +528,7 @@ function normalizeBangumiSource(bangumiSource) {
 export function transformSchedule({
   rawSchedules,
   seasonMediaIds,
+  seasonMedia = [],
   week,
   bangumiIndex,
   bangumiSource,
@@ -613,6 +619,19 @@ export function transformSchedule({
     ),
   );
 
+  // 当季作品目录：保持输入热度顺序、按 ID 去重，仅走作品级字段构造，不参与本周排期统计。
+  const catalog = [];
+  const seenCatalogIds = new Set();
+  for (const media of Array.isArray(seasonMedia) ? seasonMedia : []) {
+    if (!isPlainObject(media)) continue;
+    if (media.type !== 'ANIME' || media.isAdult !== false) continue;
+    if (!Number.isInteger(media.id) || media.id <= 0) continue;
+    if (seenCatalogIds.has(media.id)) continue;
+    seenCatalogIds.add(media.id);
+    const match = findBangumiMatch(bangumiIndex, media.id, media);
+    catalog.push(buildMediaFields(media, media.id, match, descriptionLibrary, titleLibrary));
+  }
+
   const dayCounts = [0, 0, 0, 0, 0, 0, 0];
   const mediaIds = new Set();
   for (const item of items) {
@@ -687,6 +706,7 @@ export function transformSchedule({
       },
     },
     items,
+    catalog,
   };
 
   return { doc, stats };

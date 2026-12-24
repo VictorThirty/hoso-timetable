@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hoso-timetable.local/schedule.schema.json",
   "title": "Hoso Timetable schedule.json (schemaVersion 1)",
-  "description": "放送表存储文档契约：{schemaVersion:1, meta, items}。API 响应附加的运行期字段（meta.isStale 等与顶层 serverNow）不在本存储契约内。",
+  "description": "放送表存储文档契约：{schemaVersion:1, meta, items, catalog?}。catalog 为可选当季作品目录；API 响应附加的运行期字段（meta.isStale 等与顶层 serverNow）不在本存储契约内。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "meta", "items"],
@@ -12,6 +12,10 @@
     "items": {
       "type": "array",
       "items": { "$ref": "#/$defs/item" }
+    },
+    "catalog": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/catalogItem" }
     }
   },
   "$defs": {
@@ -286,6 +290,114 @@
         "weekday": { "type": "integer", "minimum": 1, "maximum": 7 },
         "date": { "$ref": "#/$defs/dateString" },
         "time": { "$ref": "#/$defs/timeString" }
+      }
+    },
+    "catalogItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mediaId",
+        "idMal",
+        "title",
+        "titleNative",
+        "titleRomaji",
+        "titleEnglish",
+        "aliases",
+        "titleFromBangumi",
+        "cover",
+        "siteUrl",
+        "bangumiId",
+        "bangumiUrl",
+        "officialSite",
+        "genres",
+        "averageScore",
+        "episodes",
+        "duration",
+        "format",
+        "status",
+        "premiereSeason",
+        "premiereYear",
+        "startDate",
+        "studios",
+        "description"
+      ],
+      "properties": {
+        "mediaId": { "type": "integer", "minimum": 1 },
+        "idMal": { "type": ["integer", "null"], "minimum": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "titleNative": { "type": "string" },
+        "titleRomaji": { "type": "string" },
+        "titleEnglish": { "type": ["string", "null"] },
+        "aliases": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "titleFromBangumi": { "type": "boolean" },
+        "cover": {
+          "type": ["string", "null"],
+          "pattern": "^https://([a-z0-9-]+\\.)+anilist\\.co([/?#]|$)"
+        },
+        "siteUrl": {
+          "type": "string",
+          "pattern": "^https://anilist\\.co/anime/[1-9][0-9]*$"
+        },
+        "bangumiId": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]+$"
+        },
+        "bangumiUrl": {
+          "type": ["string", "null"],
+          "pattern": "^https://bgm\\.tv/subject/[0-9]+$"
+        },
+        "officialSite": {
+          "type": ["string", "null"],
+          "pattern": "^https?://\\S+$"
+        },
+        "genres": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "averageScore": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "episodes": { "type": ["integer", "null"], "minimum": 1 },
+        "duration": { "type": ["integer", "null"], "minimum": 1 },
+        "format": { "type": ["string", "null"], "minLength": 1 },
+        "status": { "type": ["string", "null"], "minLength": 1 },
+        "premiereSeason": {
+          "type": ["string", "null"],
+          "enum": ["WINTER", "SPRING", "SUMMER", "FALL", null]
+        },
+        "premiereYear": { "type": ["integer", "null"] },
+        "startDate": { "$ref": "#/$defs/nullableDateString" },
+        "studios": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "description": {
+          "type": "string",
+          "description": "清洗后纯文本：超过 2000 码点时截断为 2000 码点加 …（因此最多 2001 码点）",
+          "maxLength": 2001
+        },
+        "descriptionZh": {
+          "type": "string",
+          "maxLength": 2001,
+          "description": "中文简介；清洗规则同 description；无中文时为空串"
+        },
+        "descriptionSource": {
+          "type": ["string", "null"],
+          "enum": ["bangumi", "moegirl", "zhwiki", "official", "web", "self", null]
+        },
+        "descriptionSourceUrl": {
+          "type": ["string", "null"],
+          "pattern": "^https?://\\S+$"
+        }
       }
     }
   }

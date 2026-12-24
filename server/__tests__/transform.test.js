@@ -628,3 +628,126 @@ test('边界包含 weekStart、排除 weekEnd；genres 中文映射、未知保�
   const normal = fixtureDoc.items.find((it) => it.airingId === 1001);
   assert.deepEqual(normal.genres, ['悬疑', '剧情']);
 });
+
+const CATALOG_MEDIA_FIELDS = [
+  'mediaId',
+  'idMal',
+  'title',
+  'titleNative',
+  'titleRomaji',
+  'titleEnglish',
+  'aliases',
+  'titleFromBangumi',
+  'cover',
+  'siteUrl',
+  'bangumiId',
+  'bangumiUrl',
+  'officialSite',
+  'genres',
+  'averageScore',
+  'episodes',
+  'duration',
+  'format',
+  'status',
+  'premiereSeason',
+  'premiereYear',
+  'startDate',
+  'studios',
+  'description',
+  'descriptionZh',
+  'descriptionSource',
+  'descriptionSourceUrl',
+];
+const SCHEDULE_ONLY_FIELDS = ['airingId', 'airingAt', 'episode', 'weekday', 'date', 'time'];
+
+test('transformSchedule 用 seasonMedia 构造 catalog：作品级字段与 items 同源，热度顺序、ID 去重与统计隔离', () => {
+  const baseline = runTransform();
+  const catalogOnly = {
+    id: 900,
+    idMal: 59000,
+    type: 'ANIME',
+    isAdult: false,
+    title: { native: 'ユニーク作品', romaji: 'Unique Work', english: null },
+    coverImage: { extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx900.jpg' },
+    siteUrl: 'https://anilist.co/anime/900',
+    description: '<p>本季已完结、本周无排期</p>',
+    genres: ['Action'],
+    episodes: 12,
+    duration: 24,
+    format: 'TV',
+    status: 'FINISHED',
+    averageScore: 91,
+    season: 'FALL',
+    seasonYear: 2026,
+    startDate: { year: 2026, month: 9, day: 1 },
+    studios: { nodes: [{ name: 'Studio K' }] },
+  };
+  const baseMedia = structuredClone(RAW_ROWS.find((row) => row.id === 1001).media);
+  const secondMedia = structuredClone(RAW_ROWS.find((row) => row.id === 1003).media);
+  const seasonMedia = [
+    catalogOnly,
+    baseMedia,
+    structuredClone(baseMedia),
+    secondMedia,
+    { id: 901, type: 'ANIME', isAdult: true },
+    { id: 902, type: 'MANGA', isAdult: false },
+  ];
+  const titleLibrary = {
+    '900': { title: '目录中文标题' },
+    '101': { title: '标题库中文名' },
+  };
+  const descriptionLibrary = {
+    '900': { zh: '目录中文简介 &amp; 测试', source: 'bangumi', sourceUrl: 'https://bgm.tv/subject/40002' },
+    '101': { zh: '中文简介', source: 'self', sourceUrl: null },
+  };
+
+  const { doc, stats } = runTransform({ seasonMedia, titleLibrary, descriptionLibrary });
+
+  assert.deepEqual(stats, baseline.stats);
+  assert.deepEqual(doc.meta.sources.bangumiData, baseline.doc.meta.sources.bangumiData);
+  assert.deepEqual(doc.meta.dayCounts, baseline.doc.meta.dayCounts);
+  assert.equal(doc.meta.weekTotal, baseline.doc.meta.weekTotal);
+  assert.equal(doc.meta.weekMediaTotal, baseline.doc.meta.weekMediaTotal);
+  assert.equal(doc.meta.seasonTotal, baseline.doc.meta.seasonTotal);
+  assert.deepEqual(doc.catalog.map((entry) => entry.mediaId), [900, 101, 103]);
+  assert.deepEqual(validateScheduleDoc(doc), { ok: true, errors: [] });
+  assert.deepEqual(assertScheduleInvariants(doc), []);
+
+  const byMedia = new Map(doc.items.map((it) => [it.mediaId, it]));
+  for (const entry of doc.catalog) {
+    assert.deepEqual(Object.keys(entry).sort(), [...CATALOG_MEDIA_FIELDS].sort());
+    for (const key of SCHEDULE_ONLY_FIELDS) {
+      assert.equal(key in entry, false, `catalog 不得含排期字段 ${key}`);
+    }
+    const matched = byMedia.get(entry.mediaId);
+    if (matched) {
+      for (const key of CATALOG_MEDIA_FIELDS) {
+        assert.deepEqual(entry[key], matched[key], `mediaId ${entry.mediaId} 字段 ${key} 不一致`);
+      }
+    }
+  }
+
+  const catalogOnlyEntry = doc.catalog[0];
+  assert.equal(catalogOnlyEntry.title, '目录中文标题');
+  assert.equal(catalogOnlyEntry.titleFromBangumi, true);
+  assert.deepEqual(catalogOnlyEntry.aliases, ['獨特作品']);
+  assert.equal(catalogOnlyEntry.bangumiId, '40002');
+  assert.equal(catalogOnlyEntry.bangumiUrl, 'https://bgm.tv/subject/40002');
+  assert.equal(catalogOnlyEntry.officialSite, 'https://example.com/unique');
+  assert.equal(catalogOnlyEntry.descriptionZh, '目录中文简介 & 测试');
+  assert.equal(catalogOnlyEntry.descriptionSource, 'bangumi');
+  assert.equal(catalogOnlyEntry.descriptionSourceUrl, 'https://bgm.tv/subject/40002');
+  assert.equal(catalogOnlyEntry.description, '本季已完结、本周无排期');
+  assert.equal(doc.catalog[1].title, '标题库中文名');
+  assert.equal(doc.catalog[1].descriptionZh, '中文简介');
+  assert.equal(doc.catalog[1].descriptionSource, 'self');
+  assert.equal(doc.catalog[1].descriptionSourceUrl, null);
+
+  const withoutCatalog = runTransform();
+  assert.deepEqual(withoutCatalog.doc.catalog, []);
+  assert.deepEqual(validateScheduleDoc(withoutCatalog.doc), { ok: true, errors: [] });
+  assert.deepEqual(assertScheduleInvariants(withoutCatalog.doc), []);
+
+  const emptyCatalog = runTransform({ seasonMedia: [] });
+  assert.deepEqual(emptyCatalog.doc.catalog, []);
+});

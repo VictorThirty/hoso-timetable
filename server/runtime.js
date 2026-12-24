@@ -2,7 +2,7 @@
  * 运行时装配：把 logger、storage、providers、refresh manager、scheduler 与 Express app
  * 组合为可启动的运行时（尚未 listen，由 server/index.js 负责 init 与监听）。
  *
- * - buildFetchSchedule({anilist,bangumi,version,now,loadDescriptions,loadTitles})：周排期 → 当季作品 ID → bangumi
+ * - buildFetchSchedule({anilist,bangumi,version,now,loadDescriptions,loadTitles})：周排期 → 当季作品目录 → bangumi
  *   子预算 min(20s, 父剩余) → transformSchedule；每次刷新都调用 loadDescriptions / loadTitles 重新读取中文简介库
  *   与中文标题库（失败/非对象回退空库，绝不致命）；bangumi 永不致命，任何 AniList 失败原样外抛。
  * - createRuntime(config,{fetchImpl,now,logger})：顺序 logger → storage → providers → manager
@@ -54,7 +54,7 @@ function defaultBangumiMeta(version) {
 }
 
 /**
- * 创建刷新回调：组装 AniList 周排期 + 当季 ID + bangumi-data（可降级）并转换为 schedule 文档。
+ * 创建刷新回调：组装 AniList 周排期 + 当季目录 + bangumi-data（可降级）并转换为 schedule 文档。
  * @returns {(args:{week?:object, nowMs?:number, budget?:object, runId?:string}) => Promise<{doc:object, clockSkewMs:number|null}>}
  */
 export function buildFetchSchedule({
@@ -66,7 +66,11 @@ export function buildFetchSchedule({
   loadDescriptions = () => ({}),
   loadTitles = () => ({}),
 } = {}) {
-  if (!anilist || typeof anilist.fetchWeekSchedule !== 'function' || typeof anilist.fetchSeasonMediaIds !== 'function') {
+  if (
+    !anilist ||
+    typeof anilist.fetchWeekSchedule !== 'function' ||
+    (typeof anilist.fetchSeasonCatalog !== 'function' && typeof anilist.fetchSeasonMediaIds !== 'function')
+  ) {
     throw new TypeError('buildFetchSchedule 需要 anilist 提供者');
   }
   if (!bangumi || typeof bangumi.load !== 'function') {
@@ -84,10 +88,20 @@ export function buildFetchSchedule({
     const rawSchedules = Array.isArray(weekResult?.rawSchedules) ? weekResult.rawSchedules : [];
     const weekRequests = Number.isInteger(weekResult?.requests) && weekResult.requests > 0 ? weekResult.requests : 0;
 
-    // 2) AniList 当季作品 ID
-    const seasonResult = await anilist.fetchSeasonMediaIds({ seasons: weekInfo.seasons, budget });
-    const seasonMediaIds = Array.isArray(seasonResult?.mediaIds) ? seasonResult.mediaIds : [];
-    const seasonRequests =
+    // 2) AniList 当季作品目录（兼容仅提供 fetchSeasonMediaIds 的桩）
+    let seasonMedia = [];
+    let seasonMediaIds = [];
+    let seasonRequests = 0;
+    let seasonResult = null;
+    if (typeof anilist.fetchSeasonCatalog === 'function') {
+      seasonResult = await anilist.fetchSeasonCatalog({ seasons: weekInfo.seasons, budget });
+      seasonMedia = Array.isArray(seasonResult?.media) ? seasonResult.media : [];
+      seasonMediaIds = seasonMedia.map((media) => media?.id);
+    } else {
+      seasonResult = await anilist.fetchSeasonMediaIds({ seasons: weekInfo.seasons, budget });
+      seasonMediaIds = Array.isArray(seasonResult?.mediaIds) ? seasonResult.mediaIds : [];
+    }
+    seasonRequests =
       Number.isInteger(seasonResult?.requests) && seasonResult.requests > 0 ? seasonResult.requests : 0;
 
     // 3) bangumi-data（独立子预算，永不致命）
@@ -133,6 +147,7 @@ export function buildFetchSchedule({
     const { doc } = transformSchedule({
       rawSchedules,
       seasonMediaIds,
+      seasonMedia,
       week: weekInfo,
       bangumiIndex,
       bangumiSource: sourceMeta,

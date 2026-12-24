@@ -1,5 +1,5 @@
 /**
- * AniList GraphQL 提供者：本周放送分页、当季作品 ID 分页、极简连通性探针。
+ * AniList GraphQL 提供者：本周放送分页、当季作品目录分页、极简连通性探针。
  *
  * - 周查询传 airingAt_greater = weekStartEpoch - 1、airingAt_lesser = weekEndEpoch；
  *   每页 50 条，最多 10 页；第 10 页仍 hasNextPage === true → payload_too_large。
@@ -16,16 +16,7 @@ const MAX_PAGES = 10;
 const MAX_BYTES = 2 * 1024 * 1024;
 const PROBE_MAX_BYTES = 64 * 1024;
 
-const WEEK_QUERY = `query ($page: Int, $from: Int, $to: Int) {
-  Page(page: $page, perPage: 50) {
-    pageInfo { hasNextPage }
-    airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
-      id
-      mediaId
-      episode
-      airingAt
-      media {
-        id
+const MEDIA_FIELDS = `id
         idMal
         type
         isAdult
@@ -43,7 +34,18 @@ const WEEK_QUERY = `query ($page: Int, $from: Int, $to: Int) {
         season
         seasonYear
         startDate { year month day }
-        studios(isMain: true) { nodes { name } }
+        studios(isMain: true) { nodes { name } }`;
+
+const WEEK_QUERY = `query ($page: Int, $from: Int, $to: Int) {
+  Page(page: $page, perPage: 50) {
+    pageInfo { hasNextPage }
+    airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
+      id
+      mediaId
+      episode
+      airingAt
+      media {
+${MEDIA_FIELDS}
       }
     }
   }
@@ -53,7 +55,7 @@ const SEASON_QUERY = `query ($page: Int, $season: MediaSeason, $seasonYear: Int)
   Page(page: $page, perPage: 50) {
     pageInfo { hasNextPage }
     media(season: $season, seasonYear: $seasonYear, type: ANIME, isAdult: false, sort: [POPULARITY_DESC]) {
-      id
+${MEDIA_FIELDS}
     }
   }
 }`;
@@ -201,6 +203,42 @@ export function createAniListProvider({
     return { mediaIds: [...ids], requests };
   }
 
+  async function fetchSeasonCatalog({ seasons, budget } = {}) {
+    const list = Array.isArray(seasons) ? seasons : [];
+    const mediaById = new Map();
+    let requests = 0;
+
+    for (const item of list) {
+      if (!isPlainObject(item)) continue;
+      const { season, seasonYear } = item;
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const res = await postGraphql({
+          query: SEASON_QUERY,
+          variables: { page, season, seasonYear },
+          budget,
+        });
+        requests += Number.isInteger(res?.attempts) && res.attempts > 0 ? res.attempts : 1;
+        const pageData = extractPage(res?.json);
+        if (!Array.isArray(pageData.media)) {
+          throw new RefreshError('bad_payload');
+        }
+        for (const media of pageData.media) {
+          if (!isPlainObject(media)) continue;
+          if (media.type !== 'ANIME' || media.isAdult !== false) continue;
+          if (!Number.isInteger(media.id) || media.id <= 0) continue;
+          if (!mediaById.has(media.id)) mediaById.set(media.id, media);
+        }
+        const hasNext = readHasNextPage(pageData);
+        if (!hasNext) break;
+        if (page === MAX_PAGES) {
+          throw new RefreshError('payload_too_large');
+        }
+      }
+    }
+
+    return { media: [...mediaById.values()], requests };
+  }
+
   async function probe({ budget } = {}) {
     const startedAt = nowFn();
     const res = await postGraphql({
@@ -225,5 +263,5 @@ export function createAniListProvider({
     };
   }
 
-  return { fetchWeekSchedule, fetchSeasonMediaIds, probe };
+  return { fetchWeekSchedule, fetchSeasonMediaIds, fetchSeasonCatalog, probe };
 }

@@ -1,7 +1,7 @@
 /**
  * schedule.json 的 Ajv（JSON Schema 2020-12）校验与跨字段不变量。
  *
- * - validateScheduleDoc：只校验存储文档形状 `{schemaVersion:1, meta, items}`；运行期字段
+ * - validateScheduleDoc：只校验存储文档形状 `{schemaVersion:1, meta, items, catalog?}`；运行期字段
  *   （meta.isStale 等、顶层 serverNow）属于 API 响应信封，不属于存储契约，会被拒绝。
  * - assertScheduleInvariants：校验可回算规则（计数、排序/去重、周窗口、北京时间派生字段、
  *   周/季/ISO 周/周日期与标签的一致性）；返回错误信息数组，空数组表示通过。
@@ -239,6 +239,30 @@ export function assertScheduleInvariants(doc) {
 
   if (Number.isInteger(meta.weekMediaTotal) && meta.weekMediaTotal !== mediaIds.size) {
     errors.push('meta.weekMediaTotal 必须等于 items 中不同 mediaId 的数量');
+  }
+
+  // 当季目录（可选）：mediaId 唯一，条目数不超过 meta.seasonTotal
+  if (Object.hasOwn(doc, 'catalog')) {
+    if (!Array.isArray(doc.catalog)) {
+      errors.push('catalog 必须为数组');
+    } else {
+      const catalogIds = new Set();
+      for (let i = 0; i < doc.catalog.length; i += 1) {
+        const entry = doc.catalog[i];
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          errors.push(`catalog[${i}] 必须是对象`);
+          continue;
+        }
+        if (catalogIds.has(entry.mediaId)) {
+          errors.push(`catalog[${i}].mediaId 重复：${String(entry.mediaId)}`);
+        } else {
+          catalogIds.add(entry.mediaId);
+        }
+      }
+      if (Number.isInteger(meta.seasonTotal) && doc.catalog.length > meta.seasonTotal) {
+        errors.push('meta.seasonTotal 必须不小于 catalog.length');
+      }
+    }
   }
 
   // 稳定排序检查（airingAt → mediaId → episode(null 后) → airingId）
