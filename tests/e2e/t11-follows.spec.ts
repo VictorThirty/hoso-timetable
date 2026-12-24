@@ -22,6 +22,7 @@ const makeRuntimeBody = makeRuntimeBodyRaw as (
  * - [T11-FOLLOW-PERSIST] 刷新后保留（localStorage['hoso-follows']），非法值静默降级
  * - [T11-FOLLOW-NO-PENDING] 已追但本周无排期或全部已播排在末尾标「本周无待播」，「作品 #<id>」兜底仍可取消
  * - [T11-FOLLOW-A11Y] 390/720/1440 无横向溢出、按钮 ≥44px、.sched-row 内不嵌套 button、键盘可操作
+ * - [T11-FOLLOW-STICKY] 宽屏滚动时 #next/#follows/#data 三个面板两两不重叠
  */
 
 test.describe.configure({ timeout: 180_000 });
@@ -413,4 +414,39 @@ test('[T11-FOLLOW-A11Y] 390/720/1440 无横向溢出、按钮 ≥44px、.sched-r
   await expect(cancel).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 1 部');
+});
+
+test('[T11-FOLLOW-STICKY] 宽屏滚动时 #next/#follows/#data 三个面板两两不重叠', async ({ page }) => {
+  const body = readyBody();
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await openFixed(page, FIXTURE_NOWS.ready, body);
+  for (const id of [810076, 810001, 810054]) {
+    await rowFollow(page, saturdayIndex(body, id)).click();
+  }
+
+  const maxScroll = await page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+  const offsets = [0, 300, 600, Math.min(900, maxScroll), maxScroll];
+  for (const y of offsets) {
+    await page.evaluate((scrollY) => window.scrollTo(0, scrollY), y);
+    const rects = await page.evaluate(() => {
+      const out: Record<string, { top: number; bottom: number }> = {};
+      for (const id of ['next', 'follows', 'data']) {
+        const r = document.getElementById(id)!.getBoundingClientRect();
+        out[id] = { top: r.top, bottom: r.bottom };
+      }
+      return out;
+    });
+    const pairs: Array<[string, string]> = [
+      ['next', 'follows'],
+      ['follows', 'data'],
+      ['next', 'data'],
+    ];
+    for (const [a, b] of pairs) {
+      const overlap =
+        Math.min(rects[a].bottom, rects[b].bottom) - Math.max(rects[a].top, rects[b].top);
+      expect(overlap, `#${a} 与 #${b} 在 scrollY=${y} 重叠 ${overlap}px`).toBeLessThanOrEqual(0);
+    }
+  }
 });

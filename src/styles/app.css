@@ -1167,14 +1167,9 @@ body {
 }
 
 @media (min-width: 901px) {
-  /* 整个侧栏随列表粘住（两个面板都留在视口内，#data 不会滑到 #next 下面重叠）；
-     #next 同时保留 sticky top 84px 的语义声明。 */
+  /* 整个侧栏随列表粘住，三个面板作为一个整体移动；
+     #next 不再单独 sticky，否则侧栏高于视口时 #follows 会滚上来压住 #next。 */
   .hoso-aside {
-    position: sticky;
-    top: 84px;
-  }
-
-  .hoso-aside #next {
     position: sticky;
     top: 84px;
   }

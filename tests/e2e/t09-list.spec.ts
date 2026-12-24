@@ -606,8 +606,10 @@ test('[T09-SIDEBAR] 接下来播出最多 5 项且只有一处实心黄倒计时
   await expect(aside).toHaveCount(1);
   const nextSection = page.locator('#next');
   await expect(nextSection).toBeVisible();
-  await expect(nextSection).toHaveCSS('position', 'sticky');
-  await expect(nextSection).toHaveCSS('top', '84px');
+  // 整栏 sticky，#next 不单独 sticky（否则新增 #follows 后滚动会互相覆盖）
+  await expect(aside).toHaveCSS('position', 'sticky');
+  await expect(aside).toHaveCSS('top', '84px');
+  await expect(nextSection).toHaveCSS('position', 'static');
   await expect(nextSection.locator('h2')).toHaveText('接下来播出');
   await expect(nextSection).toContainText('// NEXT UP');
 
