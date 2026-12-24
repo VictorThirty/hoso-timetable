@@ -16,7 +16,6 @@ import { WeekRail } from './components/WeekRail';
 import { useFollows } from './hooks/useFollows';
 import { useScheduleController } from './hooks/useScheduleController';
 import { buildNextUpView, getBoardProgress } from './lib/airing';
-import type { ScheduleItem } from './types';
 import { formatDateTimeDot } from '../shared/format.js';
 
 type Theme = 'light' | 'dark';
@@ -208,6 +207,7 @@ export default function App() {
                   items={data.items}
                   displayed={scope.displayed}
                   baseScope={scope.baseScope}
+                  catalogDisplayed={scope.catalogDisplayed}
                   weekDays={weekDays}
                   day={ui.day}
                   todayWeekday={todayWeekday}
@@ -230,6 +230,7 @@ export default function App() {
               </div>
               <Sidebar
                 items={data.items}
+                catalog={data.catalog ?? []}
                 nowMs={nowMs}
                 boardShowsNext={boardShowsNext}
                 lastSuccessAt={meta.generatedAt ?? null}
@@ -322,8 +323,7 @@ export default function App() {
 
       {detail ? (
         <DetailDialog
-          // Task 4 将 DetailDialog 扩为 ScheduleItem | CatalogItem；此处暂作类型桥接。
-          item={detail.item as ScheduleItem}
+          item={detail.item}
           weekDays={weekDays}
           nowMs={nowMs}
           following={followedIds.has(detail.item.mediaId)}

@@ -11,12 +11,13 @@ import {
   formatTotalEpisodes,
 } from '../../shared/format.js';
 import { getAiringStatus } from '../lib/airing';
-import type { ScheduleItem, WeekDay } from '../types';
+import type { CatalogItem, ScheduleItem, WeekDay } from '../types';
+import { formatCatalogStatus } from './CatalogRow';
 import { Cover } from './Cover';
 import { FollowButton } from './FollowButton';
 
 export interface DetailDialogProps {
-  item: ScheduleItem;
+  item: ScheduleItem | CatalogItem;
   weekDays: WeekDay[];
   nowMs: number;
   /** 当前作品是否已追，与首页/侧栏共享同一状态。 */
@@ -164,16 +165,33 @@ export function DetailDialog({
     finishClose();
   };
 
-  const status = getAiringStatus(item, nowMs);
-  const statusClass =
-    status.kind === 'soon' || status.kind === 'airing'
-      ? ' is-alert'
-      : status.kind === 'ended'
-        ? ' is-draft'
-        : '';
-  const weekdayZh = weekDays.find((entry) => entry.weekday === item.weekday)?.zh ?? '';
-  const broadcastPrimary = [formatDateDot(item.date), weekdayZh, item.time].filter(Boolean).join(' ');
-  const broadcastIso = new Date(item.airingAt * 1000).toISOString();
+  // 目录条目没有任何排期字段：绝不调用 getAiringStatus，也不构造伪造播出时刻。
+  let statusLabel = '';
+  let statusClass = '';
+  let broadcastField: ReactNode = '本周无排期';
+  if ('airingAt' in item && typeof item.airingAt === 'number') {
+    const status = getAiringStatus(item, nowMs);
+    statusLabel = status.label;
+    statusClass =
+      status.kind === 'soon' || status.kind === 'airing'
+        ? ' is-alert'
+        : status.kind === 'ended'
+          ? ' is-draft'
+          : '';
+    const weekdayZh = weekDays.find((entry) => entry.weekday === item.weekday)?.zh ?? '';
+    const broadcastPrimary = [formatDateDot(item.date), weekdayZh, item.time].filter(Boolean).join(' ');
+    const broadcastIso = new Date(item.airingAt * 1000).toISOString();
+    broadcastField = (
+      <>
+        <time dateTime={broadcastIso}>{broadcastPrimary}</time>
+        <span className="detail-field-sep"> / </span>
+        <span className="detail-episode">{formatEpisode(item.episode)}</span>
+      </>
+    );
+  } else {
+    statusLabel = formatCatalogStatus(item.status);
+    statusClass = statusLabel === '已完结' ? ' is-draft' : '';
+  }
 
   const nativeTitle = item.titleNative && item.titleNative !== item.title ? item.titleNative : null;
   const romajiTitle =
@@ -200,17 +218,11 @@ export function DetailDialog({
   const fields: DetailField[] = [
     {
       label: '本周播出时间',
-      value: (
-        <>
-          <time dateTime={broadcastIso}>{broadcastPrimary}</time>
-          <span className="detail-field-sep"> / </span>
-          <span className="detail-episode">{formatEpisode(item.episode)}</span>
-        </>
-      ),
+      value: broadcastField,
     },
     {
       label: '状态',
-      value: <span className={`ef-state${statusClass}`}>{status.label}</span>,
+      value: <span className={`ef-state${statusClass}`}>{statusLabel}</span>,
     },
     { label: '评分', value: formatScore(item.averageScore) },
     { label: '总话数', value: formatTotalEpisodes(item.episodes) },

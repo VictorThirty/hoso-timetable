@@ -3465,3 +3465,85 @@ body {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   Task 4 搜索目录分组：分组眉标 / 标题 / 目录行
+   沿用标准变体（yellow / neutral / standard / contours / standard / full）与
+   .sched-cols / .sched-list 同一列宽、1px 细线、切角按钮语义；
+   无圆角/阴影/渐变/发光，触控目标 ≥44px，减少动态效果下静止。
+   ========================================================================== */
+
+.hoso-catalog-group {
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--ef-ink);
+}
+
+.hoso-catalog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.9rem;
+  padding: 0.7rem 0.5rem 0.55rem;
+}
+
+.hoso-catalog-eyebrow {
+  margin: 0;
+  color: var(--ef-ink-2);
+}
+
+.hoso-catalog-title {
+  margin: 0;
+  font-family: var(--ef-font-text);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-ink);
+  overflow-wrap: anywhere;
+}
+
+/* 目录行时间列：紧凑宽体字段显示「本周无排期」，不构造时间戳。 */
+.sched-time-catalog {
+  white-space: normal;
+}
+
+.sched-no-air {
+  font-family: var(--ef-font-ui);
+  font-size: 0.8125rem;
+  font-stretch: var(--ef-wide);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: var(--ef-ink-2);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .hoso-catalog-head {
+    padding: 0.6rem 0.4rem 0.45rem;
+  }
+
+  .hoso-catalog-title {
+    font-size: 0.98rem;
+  }
+
+  /* 移动端放宽时间列，保证「本周无排期」不挤压正文、不溢出 390px 视口。 */
+  .hoso-catalog-group .sched-row-inner {
+    grid-template-columns: 4.6rem 2.35rem minmax(0, 1fr);
+  }
+
+  .sched-no-air {
+    font-size: 0.72rem;
+    letter-spacing: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hoso-catalog-group,
+  .hoso-catalog-group .sched-row,
+  .hoso-catalog-group .sched-row::before,
+  .hoso-catalog-group .sched-row-inner {
+    animation: none !important;
+    transition: none !important;
+  }
+}

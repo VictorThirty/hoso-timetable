@@ -1,5 +1,6 @@
 import { formatDateDot } from '../../shared/format.js';
-import type { ScheduleItem, WeekDay, Weekday } from '../types';
+import type { CatalogItem, ScheduleItem, WeekDay, Weekday } from '../types';
+import { CatalogRow } from './CatalogRow';
 import { GenreFilter } from './GenreFilter';
 import { ScheduleRow } from './ScheduleRow';
 import { SearchBox } from './SearchBox';
@@ -11,6 +12,8 @@ export interface ScheduleSectionProps {
   displayed: ScheduleItem[];
   /** 搜索命中集或所选日期的条目（类型计数只看它）。 */
   baseScope: ScheduleItem[];
+  /** 搜索模式下当季目录中本周无排期的命中条目（已按类型过滤）。 */
+  catalogDisplayed: CatalogItem[];
   weekDays: WeekDay[];
   day: Weekday;
   todayWeekday: Weekday;
@@ -28,7 +31,7 @@ export interface ScheduleSectionProps {
   /** 已追作品 mediaId 集合，逐行派生 following 状态。 */
   followedIds: ReadonlySet<number>;
   onToggleFollow(mediaId: number): void;
-  onOpenDetail(item: ScheduleItem, trigger: HTMLButtonElement): void;
+  onOpenDetail(item: ScheduleItem | CatalogItem, trigger: HTMLButtonElement): void;
 }
 
 /**
@@ -41,6 +44,7 @@ export function ScheduleSection({
   items,
   displayed,
   baseScope,
+  catalogDisplayed,
   weekDays,
   day,
   nowMs,
@@ -61,7 +65,7 @@ export function ScheduleSection({
   const selected = weekDays.find((entry) => entry.weekday === day) ?? weekDays[0] ?? null;
   const heading = searchMode ? '搜索结果' : selected ? `${selected.zh}更新` : '放送列表';
   const subText = searchMode
-    ? '搜索范围为全周；点击任意日期退出搜索'
+    ? '搜索范围为当季作品目录；点击任意日期退出搜索'
     : '均为北京时间 / 点击任意一行查看详情';
   const scopeKey = `${searchMode ? `q:${submittedQuery}` : `d:${day}`}|g:${genre}`;
   const hasRows = displayed.length > 0;
@@ -76,7 +80,7 @@ export function ScheduleSection({
               <>
                 <span lang="en">SEARCH</span>
                 <span aria-hidden="true"> / </span>
-                <span>全周</span>
+                <span>当季</span>
               </>
             ) : selected ? (
               <>
@@ -135,6 +139,31 @@ export function ScheduleSection({
             ))}
           </ul>
         </>
+      ) : null}
+
+      {catalogDisplayed.length > 0 ? (
+        <section className="hoso-catalog-group" aria-labelledby="catalog-group-title">
+          <div className="hoso-catalog-head">
+            <p className="ef-eyebrow hoso-catalog-eyebrow">
+              <span aria-hidden="true">// </span>
+              <span lang="en">SEASON CATALOG</span>
+            </p>
+            <h3 id="catalog-group-title" className="hoso-catalog-title">
+              本季其他作品 · 本周无排期（{catalogDisplayed.length} 部）
+            </h3>
+          </div>
+          <ul className="sched-list">
+            {catalogDisplayed.map((item) => (
+              <CatalogRow
+                key={`catalog|${item.mediaId}`}
+                item={item}
+                following={followedIds.has(item.mediaId)}
+                onToggleFollow={onToggleFollow}
+                onOpen={onOpenDetail}
+              />
+            ))}
+          </ul>
+        </section>
       ) : null}
     </section>
   );
