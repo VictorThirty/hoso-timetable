@@ -90,7 +90,7 @@ export function CatalogRow({ item, following, onToggleFollow, onOpen }: CatalogR
           </span>
 
           <span className="sched-side">
-            <span className={`ef-state${item.status === 'FINISHED' ? ' is-draft' : ''}`}>{statusText}</span>
+            <span className={`ef-state${statusText === '已完结' ? ' is-draft' : ''}`}>{statusText}</span>
             <span className="hoso-sr-only" id={coarseId}>
               本周无排期，{statusText}
             </span>

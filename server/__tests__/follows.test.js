@@ -167,14 +167,14 @@ test('buildFollowView：已追但本周无排期时从 catalog 补标题并带�
     view.map((entry) => entry.mediaId),
     [10, 70, 30, 50, 60, 80],
   );
-  // 本周标题优先，且仅目录补足标题且无 nextItem 时带出 catalogItem
+  // 本周标题优先；无 nextItem 时无论标题来源均带出 catalogItem
   assert.equal(byId.get(10).title, '作品A');
   assert.equal(byId.get(10).nextItem, week[0]);
   assert.equal('catalogItem' in byId.get(10), false);
 
   assert.equal(byId.get(30).title, '已播作品');
   assert.equal(byId.get(30).nextItem, null);
-  assert.equal('catalogItem' in byId.get(30), false);
+  assert.equal(byId.get(30).catalogItem, catalog[0]);
 
   assert.equal(byId.get(50).title, '无排期目录作品');
   assert.equal(byId.get(50).nextItem, null);
@@ -203,4 +203,16 @@ test('buildFollowView：已追但本周无排期时从 catalog 补标题并带�
   ]);
   // 纯函数：不修改输入
   assert.equal(catalog.length, 4);
+});
+
+test('buildFollowView：本周已播 items 与 catalog 同 mediaId 且已追时仍带出 catalogItem', () => {
+  const endedWeekItem = item(30, '本周已播中文标题', -7200);
+  const catalog = [catalogItem(30, '目录标题不覆盖本周标题')];
+  const view = buildFollowView([endedWeekItem], [30], NOW_MS, catalog);
+
+  assert.equal(view.length, 1);
+  assert.equal(view[0].mediaId, 30);
+  assert.equal(view[0].title, '本周已播中文标题');
+  assert.equal(view[0].nextItem, null);
+  assert.equal(view[0].catalogItem, catalog[0]);
 });

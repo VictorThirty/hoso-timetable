@@ -58,7 +58,8 @@ export function toggleFollowId(ids, mediaId) {
  * - 为每个已追 mediaId 保留一条记录（本周无排期时 title 为空串、nextItem 为 null），
  *   保证已追但本周无排期或全部已播的作品仍留在列表末尾且可取消。
  * - title 优先取本周 items 中首次出现的非空字符串标题；缺失时补扫 catalog 取标题，
- *   并在无 nextItem 时带出 catalogItem（供面板打开目录详情）；仍无则留空串由面板兜底。
+ *   仍无则留空串由面板兜底；无 nextItem 时无条件带出 catalogItem（供面板打开目录详情，
+ *   即使本周已播 items 已提供标题）。
  * - nextItem 仍只来自 items：同 mediaId 中 getAiringStatus(it, nowMs).kind !== 'ended'
  *   且 airingAt 最小者（并列时保留首次出现者）。
  * - 有 nextItem 者按 airingAt → mediaId 升序，无待播者按 mediaId 升序排最后。
@@ -95,11 +96,11 @@ export function buildFollowView(items, followedIds, nowMs, catalog = []) {
     const mediaId = it.mediaId;
     if (!isPositiveId(mediaId)) continue;
     const entry = entries.get(mediaId);
-    if (!entry || entry.hasTitle) continue;
-    if (typeof it.title === 'string' && it.title !== '') {
+    if (!entry || typeof it.title !== 'string' || it.title.trim() === '') continue;
+    if (entry.nextItem === null && entry.catalogItem === null) entry.catalogItem = it;
+    if (!entry.hasTitle) {
       entry.title = it.title;
       entry.hasTitle = true;
-      if (entry.nextItem === null) entry.catalogItem = it;
     }
   }
 
