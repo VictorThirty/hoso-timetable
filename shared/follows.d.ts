@@ -1,0 +1,35 @@
+import type { AiringItemLike } from './airing.js';
+
+/** localStorage 键（值为正整数 mediaId 去重升序数组的 JSON 字符串）。 */
+export const FOLLOWS_STORAGE_KEY: 'hoso-follows';
+
+/** 追番条目对应的排期条目形状。 */
+export interface FollowItemLike extends AiringItemLike {
+  mediaId: number;
+  title: string;
+}
+
+/** 「我的追番」视图中的单个作品条目。 */
+export interface FollowViewEntry<T extends FollowItemLike = FollowItemLike> {
+  mediaId: number;
+  /** 同 mediaId 首次出现的标题；本周无排期时为空串 */
+  title: string;
+  /** 同 mediaId 中最早未播条目；已播或无排期时为 null */
+  nextItem: T | null;
+}
+
+/** 解析 localStorage 原始字符串；只保留正整数并去重升序，失败返回空数组。 */
+export function parseFollowIds(raw: string | null | undefined): number[];
+
+/** 序列化为规范化的 JSON 字符串（正整数、去重、升序）。 */
+export function serializeFollowIds(ids: readonly number[] | null | undefined): string;
+
+/** 切换单个 mediaId 的追番状态；返回新数组，不修改输入。 */
+export function toggleFollowId(ids: readonly number[] | null | undefined, mediaId: number): number[];
+
+/** 派生「我的追番」视图：有 nextItem 者按 airingAt → mediaId 升序，无待播者按 mediaId 升序排最后。 */
+export function buildFollowView<T extends FollowItemLike>(
+  items: readonly T[] | null | undefined,
+  followedIds: readonly number[] | null | undefined,
+  nowMs: number,
+): Array<FollowViewEntry<T>>;
