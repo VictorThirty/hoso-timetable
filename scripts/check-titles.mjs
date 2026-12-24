@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { DESCRIPTION_SOURCE_LABELS } from '../shared/descriptions.js';
+import { mergeSeasonEntries } from '../server/lib/season-entries.js';
 import {
   TITLE_LIBRARY_PATH,
   collectNonChineseTitles,
@@ -118,7 +119,7 @@ function main(argv) {
     : path.join(defaultDataDir(), 'data', 'schedule.json');
   const libraryPath = args.library ? path.resolve(args.library) : TITLE_LIBRARY_PATH;
 
-  // 1) 排期缓存（items + catalog ?? []，按 mediaId 去重）
+  // 1) 排期缓存（必须含 items 数组；catalog 可选）
   let doc;
   try {
     doc = readJsonFile(schedulePath, '排期缓存');
@@ -141,18 +142,11 @@ function main(argv) {
     entries = {};
   }
 
-  // 3) 覆盖率：分母 = 当季目录（items + catalog ?? []，按 mediaId 首次出现去重）中 title 仍非中文的 distinct 作品；
-  //    collectNonChineseTitles 返回其中库未收录的作品，分子 = 分母 - 缺失数。
-  const catalog = Array.isArray(doc.catalog) ? doc.catalog : [];
-  const firstByMediaId = new Map();
-  for (const item of [...doc.items, ...catalog]) {
-    if (!item || typeof item !== 'object' || !Number.isInteger(item.mediaId) || item.mediaId <= 0) continue;
-    if (!firstByMediaId.has(item.mediaId)) firstByMediaId.set(item.mediaId, item);
-  }
-  const nonChineseMediaIds = [];
-  for (const [mediaId, item] of firstByMediaId) {
-    if (isNonChineseTitle(item.title)) nonChineseMediaIds.push(mediaId);
-  }
+  // 3) 覆盖率：分母与 collectNonChineseTitles 共用 mergeSeasonEntries(doc) 的去重口径；
+  //    分母 = 其中 title 仍非中文的 distinct 作品，分子 = 分母 - 缺失数。
+  const nonChineseMediaIds = mergeSeasonEntries(doc)
+    .filter((item) => isNonChineseTitle(item.title))
+    .map((item) => item.mediaId);
   const total = nonChineseMediaIds.length;
   const missing = collectNonChineseTitles(doc, entries);
   const covered = total - missing.length;

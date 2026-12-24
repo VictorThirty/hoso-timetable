@@ -14,6 +14,8 @@ import {
   collectNonChineseTitles,
   isNonChineseTitle,
 } from '../lib/titles.js';
+import { collectMissingDescriptions } from '../lib/descriptions.js';
+import { mergeSeasonEntries } from '../lib/season-entries.js';
 import { buildFetchSchedule } from '../runtime.js';
 import { buildBangumiIndex, transformSchedule } from '../lib/transform.js';
 import { validateScheduleDoc } from '../lib/schema.js';
@@ -464,6 +466,55 @@ test('collectNonChineseTitles：items 与 catalog 同 mediaId 只收集一次（
     { mediaId: 30, title: '目录独有の日文名', titleNative: '目录独有原名', titleRomaji: 'OnlyRomaji', titleEnglish: 'OnlyEnglish' },
   ]);
   assert.deepEqual(collectNonChineseTitles({ items: [], catalog: 'nope' }, {}), []);
+});
+
+test('mergeSeasonEntries：与两个 collect 函数共享同一去重口径（数组/重复/乱序 catalog）', () => {
+  const arrayWithMediaId = [1, 2];
+  arrayWithMediaId.mediaId = 999;
+  const doc = {
+    items: [
+      { mediaId: 30, title: '周番の日文', titleNative: '周番原名', description: 'desc week' },
+      arrayWithMediaId,
+      { mediaId: 10, title: '中文周番', titleNative: '中文周番', description: 'desc 10' },
+      { mediaId: -1, title: '无效', description: 'x' },
+    ],
+    catalog: [
+      { mediaId: 50, title: '目录の乙', titleNative: '目录乙', description: 'desc 50' },
+      { mediaId: 20, title: '目录の日文', titleNative: '目录原名', description: 'desc 20' },
+      { mediaId: 30, title: '目录重复应被忽略', titleNative: '目录重复', description: 'desc dup' },
+      { mediaId: 20, title: '目录内重复', titleNative: '目录重复2', description: 'desc dup2' },
+      { mediaId: 0, title: '无效', description: 'x' },
+      { mediaId: 1.5, title: '无效', description: 'x' },
+      { mediaId: '40', title: '无效', description: 'x' },
+      null,
+      ['not-an-entry'],
+    ],
+  };
+  const merged = mergeSeasonEntries(doc);
+  assert.deepEqual(merged.map((item) => item.mediaId), [10, 20, 30, 50]);
+  // items 优先于 catalog，catalog 内首次出现优先
+  assert.equal(merged.find((item) => item.mediaId === 30).title, '周番の日文');
+  assert.equal(merged.find((item) => item.mediaId === 20).title, '目录の日文');
+  // 分母与 collectNonChineseTitles / collectMissingDescriptions 使用完全相同的条目集合
+  const denominatorTitles = merged.filter((item) => isNonChineseTitle(item.title)).map((item) => item.mediaId);
+  assert.deepEqual(denominatorTitles, [20, 30, 50]);
+  assert.deepEqual(collectNonChineseTitles(doc, {}).map((item) => item.mediaId), denominatorTitles);
+  assert.deepEqual(
+    collectMissingDescriptions(doc, {}).map((item) => item.mediaId),
+    merged.map((item) => item.mediaId),
+  );
+  // 库已收录时，分母 - 缺失数 = 分子，且不会出现负覆盖
+  const entries = { '20': { title: '目录中文', source: 'self', sourceUrl: null } };
+  const missing = collectNonChineseTitles(doc, entries).map((item) => item.mediaId);
+  assert.equal(denominatorTitles.length - missing.length, 1);
+  assert.deepEqual(missing, [30, 50]);
+  const descEntries = Object.fromEntries(
+    merged.map((item) => [String(item.mediaId), { title: item.title, zh: '中文简介', source: 'self', sourceUrl: null }]),
+  );
+  assert.equal(merged.length - collectMissingDescriptions(doc, descEntries).length, merged.length);
+  // 异常输入安全兜底
+  assert.deepEqual(mergeSeasonEntries({ items: [], catalog: 'nope' }), []);
+  assert.deepEqual(mergeSeasonEntries(null), []);
 });
 
 test('buildFetchSchedule 每次刷新重新读取标题库；抛错或非对象回退空库仍成功', async () => {

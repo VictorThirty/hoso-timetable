@@ -25,6 +25,7 @@ import {
   collectMissingDescriptions,
   parseDescriptionLibrary,
 } from '../server/lib/descriptions.js';
+import { mergeSeasonEntries } from '../server/lib/season-entries.js';
 
 const DESCRIPTION_PREVIEW_LIMIT = 60;
 
@@ -123,7 +124,7 @@ function main(argv) {
     : path.join(defaultDataDir(), 'data', 'schedule.json');
   const libraryPath = args.library ? path.resolve(args.library) : DESCRIPTION_LIBRARY_PATH;
 
-  // 1) 排期缓存（items + catalog ?? []，按 mediaId 去重）
+  // 1) 排期缓存（必须含 items 数组；catalog 可选）
   let doc;
   try {
     doc = readJsonFile(schedulePath, '排期缓存');
@@ -146,15 +147,9 @@ function main(argv) {
     entries = {};
   }
 
-  // 3) 覆盖率（当季目录 items + catalog ?? []，按 mediaId 去重）
-  const catalog = Array.isArray(doc.catalog) ? doc.catalog : [];
-  const mediaIds = new Set();
-  for (const item of [...doc.items, ...catalog]) {
-    if (item && typeof item === 'object' && Number.isInteger(item.mediaId) && item.mediaId > 0) {
-      mediaIds.add(item.mediaId);
-    }
-  }
-  const total = mediaIds.size;
+  // 3) 覆盖率：分母与 collectMissingDescriptions 共用 mergeSeasonEntries(doc) 的去重口径
+  const mediaIds = mergeSeasonEntries(doc).map((item) => item.mediaId);
+  const total = mediaIds.length;
   const missing = collectMissingDescriptions(doc, entries);
   const covered = total - missing.length;
 
