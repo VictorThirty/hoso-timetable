@@ -143,3 +143,64 @@ test('buildFollowView 跳过非字符串/空串标题并采用同 mediaId 后续
   assert.equal(view[1].title, '');
   assert.equal(view[1].nextItem, items[5]);
 });
+
+function catalogItem(mediaId, title) {
+  return { mediaId, title, genres: ['奇幻'], status: 'FINISHED' };
+}
+
+test('buildFollowView：已追但本周无排期时从 catalog 补标题并带出 catalogItem', () => {
+  const week = [
+    item(10, '作品A', 3600),
+    item(30, '已播作品', -7200),
+    { ...item(70, '', 7200), title: '' },
+  ];
+  const catalog = [
+    catalogItem(30, '目录不应覆盖本周标题'),
+    catalogItem(50, '无排期目录作品'),
+    catalogItem(70, '目录标题70'),
+    catalogItem(80, ''),
+  ];
+  const view = buildFollowView(week, [50, 10, 30, 60, 70, 80], NOW_MS, catalog);
+  const byId = new Map(view.map((entry) => [entry.mediaId, entry]));
+
+  assert.deepEqual(
+    view.map((entry) => entry.mediaId),
+    [10, 70, 30, 50, 60, 80],
+  );
+  // 本周标题优先，且仅目录补足标题且无 nextItem 时带出 catalogItem
+  assert.equal(byId.get(10).title, '作品A');
+  assert.equal(byId.get(10).nextItem, week[0]);
+  assert.equal('catalogItem' in byId.get(10), false);
+
+  assert.equal(byId.get(30).title, '已播作品');
+  assert.equal(byId.get(30).nextItem, null);
+  assert.equal('catalogItem' in byId.get(30), false);
+
+  assert.equal(byId.get(50).title, '无排期目录作品');
+  assert.equal(byId.get(50).nextItem, null);
+  assert.equal(byId.get(50).catalogItem, catalog[1]);
+
+  // 有 nextItem 时目录只补标题，不带出 catalogItem（nextItem 仍只来自 items）
+  assert.equal(byId.get(70).title, '目录标题70');
+  assert.equal(byId.get(70).nextItem, week[2]);
+  assert.equal('catalogItem' in byId.get(70), false);
+
+  // 两者都无标题时保持空串，由面板兜底「作品 #<id>」
+  assert.equal(byId.get(60).title, '');
+  assert.equal(byId.get(60).nextItem, null);
+  assert.equal('catalogItem' in byId.get(60), false);
+  assert.equal(byId.get(80).title, '');
+  assert.equal('catalogItem' in byId.get(80), false);
+
+  // 省略 catalog / 传 null 保持旧行为
+  assert.deepEqual(buildFollowView(week, [50, 60], NOW_MS), [
+    { mediaId: 50, title: '', nextItem: null },
+    { mediaId: 60, title: '', nextItem: null },
+  ]);
+  assert.deepEqual(buildFollowView(week, [50, 60], NOW_MS, null), [
+    { mediaId: 50, title: '', nextItem: null },
+    { mediaId: 60, title: '', nextItem: null },
+  ]);
+  // 纯函数：不修改输入
+  assert.equal(catalog.length, 4);
+});

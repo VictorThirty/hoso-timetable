@@ -22,10 +22,12 @@ export interface UiStateItemLike {
   genres?: readonly string[] | null;
 }
 
-export interface UiScope<T extends UiStateItemLike = UiStateItemLike> {
+export interface UiScope<T extends UiStateItemLike = UiStateItemLike, C extends UiStateItemLike = T> {
   searchMode: boolean;
   baseScope: T[];
   displayed: T[];
+  catalogBaseScope: C[];
+  catalogDisplayed: C[];
 }
 
 export interface ApplyNewDataInput<T extends UiStateItemLike = UiStateItemLike> {
@@ -49,10 +51,11 @@ export function selectDay(state: UiState, day: Weekday, todayWeekday: Weekday): 
 export function selectGenre(state: UiState, label: string): UiState;
 export function toggleExpanded(state: UiState): UiState;
 export function clearSearchAndGenre(state: UiState): UiState;
-export function deriveScope<T extends UiStateItemLike>(
+export function deriveScope<T extends UiStateItemLike, C extends UiStateItemLike = T>(
   items: readonly T[] | null | undefined,
   state: UiState,
-): UiScope<T>;
+  catalog?: readonly C[] | null,
+): UiScope<T, C>;
 export function applyNewData<T extends UiStateItemLike>(
   state: UiState,
   input: ApplyNewDataInput<T>,
@@ -108,6 +111,7 @@ export interface GetEmptyStateInput {
   items: readonly UiStateItemLike[] | null | undefined;
   baseScope: readonly UiStateItemLike[] | null | undefined;
   displayed: readonly UiStateItemLike[] | null | undefined;
+  catalogDisplayed?: readonly UiStateItemLike[] | null | undefined;
   day: Weekday;
   todayWeekday: Weekday;
   searchMode: boolean;

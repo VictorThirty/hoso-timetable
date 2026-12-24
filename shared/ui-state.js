@@ -11,7 +11,9 @@
  * 派生模式：searchMode = submittedQuery.trim() !== ''；
  * baseScope = searchMode ? 全周命中 submittedQuery 的 items（稳定排序，忽略 day）
  *                     : weekday === day 的 items；
- * displayed = baseScope 中命中 genre 的条目。
+ * displayed = baseScope 中命中 genre 的条目；
+ * catalogBaseScope/catalogDisplayed = 搜索模式下目录中 mediaId 不在本周 items 的命中
+ *   （保持目录热度顺序，再按 genre 交集过滤）；非搜索模式均为 []。
  * 所有函数均返回新对象，不修改输入。
  */
 
@@ -157,9 +159,12 @@ export function clearSearchAndGenre(state) {
  * - baseScope：搜索模式取全周命中 submittedQuery 的条目（稳定排序，忽略 day），
  *   否则取 weekday === day 的条目
  * - displayed：baseScope 再按 genre 交集（'全部' 不过滤）
- * 返回新数组，保证稳定排序（airingAt → mediaId → episode → airingId）。
+ * - catalogBaseScope：搜索模式下 catalog 命中 submittedQuery 且 mediaId 不在本周 items
+ *   （保持目录热度顺序；非搜索模式为 []）
+ * - catalogDisplayed：catalogBaseScope 再按 genre 交集
+ * 返回新数组，items 保证稳定排序（airingAt → mediaId → episode → airingId）。
  */
-export function deriveScope(items, state) {
+export function deriveScope(items, state, catalog = []) {
   const list = sortItems(asItems(items));
   const submitted = state && typeof state.submittedQuery === 'string' ? state.submittedQuery : '';
   const searchMode = submitted.trim() !== '';
@@ -173,7 +178,19 @@ export function deriveScope(items, state) {
     ? baseScope.slice()
     : baseScope.filter((item) => Array.isArray(item.genres) && item.genres.includes(genre));
 
-  return { searchMode, baseScope, displayed };
+  let catalogBaseScope = [];
+  let catalogDisplayed = [];
+  if (searchMode) {
+    const weekMediaIds = new Set(list.filter(Boolean).map((item) => item.mediaId));
+    catalogBaseScope = filterSearch(asItems(catalog), submitted).filter(
+      (item) => item && !weekMediaIds.has(item.mediaId),
+    );
+    catalogDisplayed = isAllGenre(genre)
+      ? catalogBaseScope.slice()
+      : catalogBaseScope.filter((item) => Array.isArray(item.genres) && item.genres.includes(genre));
+  }
+
+  return { searchMode, baseScope, displayed, catalogBaseScope, catalogDisplayed };
 }
 
 /**
@@ -239,6 +256,10 @@ export function getEmptyState(input = {}) {
   const items = asItems(source.items);
   const baseScope = asItems(source.baseScope);
   const displayed = asItems(source.displayed);
+  const catalogDisplayed = asItems(source.catalogDisplayed);
+  // 有可见结果（本周或目录命中任一非空）时不显示空态
+  if (displayed.length > 0 || catalogDisplayed.length > 0) return null;
+
   const day = Number(source.day);
   const todayWeekday = Number(source.todayWeekday);
   const searchMode = Boolean(source.searchMode);

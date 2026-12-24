@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getSchedule, postRefresh } from '../api';
 import { buildNextUpView } from '../lib/airing';
 import type {
+  CatalogItem,
   GlobalNotice,
   ScheduleItem,
   ScheduleMeta,
@@ -53,7 +54,7 @@ export interface RefreshSessionState {
 }
 
 export interface DetailState {
-  item: ScheduleItem;
+  item: ScheduleItem | CatalogItem;
   trigger: HTMLButtonElement | null;
 }
 
@@ -71,7 +72,7 @@ export interface ScheduleControllerActions {
   toggleExpanded(): void;
   clearSearchAndGenre(): void;
   handleEmptyAction(type: EmptyStateActionType): void;
-  openDetail(item: ScheduleItem, trigger?: HTMLButtonElement | null): void;
+  openDetail(item: ScheduleItem | CatalogItem, trigger?: HTMLButtonElement | null): void;
   closeDetail(): void;
   openRefresh(): void;
   closeRefresh(): void;
@@ -88,7 +89,7 @@ export interface ScheduleController {
   nowMs: number;
   todayWeekday: Weekday;
   ui: UiState;
-  scope: UiScope<ScheduleItem>;
+  scope: UiScope<ScheduleItem, CatalogItem>;
   empty: EmptyStateDescriptor | null;
   notice: GlobalNotice | null;
   effectiveMeta: ScheduleMeta | null;
@@ -107,6 +108,7 @@ export interface ScheduleController {
 }
 
 const NO_ITEMS: ScheduleItem[] = [];
+const NO_CATALOG: CatalogItem[] = [];
 const WEEKDAY_FALLBACK = '一二三四五六日';
 const POLL_INTERVAL_MS = 2000;
 const ROLLOVER_TIMEOUT_MS = 15000;
@@ -244,6 +246,7 @@ export function useScheduleController(): ScheduleController {
   // ---------- 派生值 ----------
   const meta = data?.meta ?? null;
   const items = data?.items ?? NO_ITEMS;
+  const catalog = data?.catalog ?? NO_CATALOG;
   const working = refresh.state === 'working';
   const rawTodayWeekday = getBeijingWeekday(nowMs);
   // 跨周等待/超时期间冻结“今天”为旧数据周的最后一天（周日），不改看板日期/星期。
@@ -256,7 +259,7 @@ export function useScheduleController(): ScheduleController {
   // “缓存已过期”时优先级 4 的“正在载入本周数据…”分支。
   const backgroundStaleRefreshing = staleNow && Boolean(meta?.refreshing);
   const noticeRefreshing = working || backgroundStaleRefreshing;
-  const scope = useMemo(() => deriveScope(items, ui), [items, ui]);
+  const scope = useMemo(() => deriveScope(items, ui, catalog), [items, ui, catalog]);
   const nextView = useMemo(() => (data ? buildNextUpView(data.items, nowMs) : null), [data, nowMs]);
 
   const empty = useMemo<EmptyStateDescriptor | null>(() => {
@@ -265,6 +268,7 @@ export function useScheduleController(): ScheduleController {
       items: data.items,
       baseScope: scope.baseScope,
       displayed: scope.displayed,
+      catalogDisplayed: scope.catalogDisplayed,
       day: ui.day,
       todayWeekday,
       searchMode: scope.searchMode,
@@ -941,10 +945,13 @@ export function useScheduleController(): ScheduleController {
   );
 
   // ---------- 弹窗 ----------
-  const openDetail = useCallback((item: ScheduleItem, trigger: HTMLButtonElement | null = null) => {
-    detailTriggerRef.current = trigger;
-    setDetail({ item, trigger });
-  }, []);
+  const openDetail = useCallback(
+    (item: ScheduleItem | CatalogItem, trigger: HTMLButtonElement | null = null) => {
+      detailTriggerRef.current = trigger;
+      setDetail({ item, trigger });
+    },
+    [],
+  );
 
   const closeDetail = useCallback(() => {
     const trigger = detailTriggerRef.current;

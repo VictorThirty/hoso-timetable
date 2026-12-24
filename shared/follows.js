@@ -57,15 +57,16 @@ export function toggleFollowId(ids, mediaId) {
  * 派生「我的追番」视图：
  * - 为每个已追 mediaId 保留一条记录（本周无排期时 title 为空串、nextItem 为 null），
  *   保证已追但本周无排期或全部已播的作品仍留在列表末尾且可取消。
- * - title 取同 mediaId 首次出现的非空字符串标题。
- * - nextItem 为同 mediaId 中 getAiringStatus(it, nowMs).kind !== 'ended'
+ * - title 优先取本周 items 中首次出现的非空字符串标题；缺失时补扫 catalog 取标题，
+ *   并在无 nextItem 时带出 catalogItem（供面板打开目录详情）；仍无则留空串由面板兜底。
+ * - nextItem 仍只来自 items：同 mediaId 中 getAiringStatus(it, nowMs).kind !== 'ended'
  *   且 airingAt 最小者（并列时保留首次出现者）。
  * - 有 nextItem 者按 airingAt → mediaId 升序，无待播者按 mediaId 升序排最后。
  */
-export function buildFollowView(items, followedIds, nowMs) {
+export function buildFollowView(items, followedIds, nowMs, catalog = []) {
   const entries = new Map();
   for (const id of normalizeIds(followedIds)) {
-    entries.set(id, { mediaId: id, title: '', hasTitle: false, nextItem: null });
+    entries.set(id, { mediaId: id, title: '', hasTitle: false, nextItem: null, catalogItem: null });
   }
   if (entries.size === 0) return [];
 
@@ -88,6 +89,20 @@ export function buildFollowView(items, followedIds, nowMs) {
     }
   }
 
+  const catalogList = Array.isArray(catalog) ? catalog : [];
+  for (const it of catalogList) {
+    if (!it || typeof it !== 'object') continue;
+    const mediaId = it.mediaId;
+    if (!isPositiveId(mediaId)) continue;
+    const entry = entries.get(mediaId);
+    if (!entry || entry.hasTitle) continue;
+    if (typeof it.title === 'string' && it.title !== '') {
+      entry.title = it.title;
+      entry.hasTitle = true;
+      if (entry.nextItem === null) entry.catalogItem = it;
+    }
+  }
+
   const upcoming = [];
   const noNext = [];
   for (const entry of entries.values()) {
@@ -99,9 +114,9 @@ export function buildFollowView(items, followedIds, nowMs) {
   );
   noNext.sort((a, b) => a.mediaId - b.mediaId);
 
-  return upcoming.concat(noNext).map(({ mediaId, title, nextItem }) => ({
-    mediaId,
-    title,
-    nextItem,
-  }));
+  return upcoming.concat(noNext).map(({ mediaId, title, nextItem, catalogItem }) => {
+    const view = { mediaId, title, nextItem };
+    if (catalogItem !== null) view.catalogItem = catalogItem;
+    return view;
+  });
 }

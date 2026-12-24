@@ -247,6 +247,112 @@ test('applyNewData：类型合法性只看调用方传入的 items 范围（按�
   );
 });
 
+/** 目录条目（作品级字段，无排期字段）；按目录热度顺序传入。 */
+function catalogEntry(mediaId, title, genres, extra = {}) {
+  return {
+    mediaId,
+    title,
+    titleNative: '',
+    titleRomaji: '',
+    titleEnglish: null,
+    aliases: [],
+    genres,
+    status: 'FINISHED',
+    ...extra,
+  };
+}
+
+test('deriveScope：搜索模式派生目录命中，保持热度顺序并排除本周同 mediaId', () => {
+  const weekMediaId = items[0].mediaId;
+  const catalog = [
+    catalogEntry(90001, '药屋已完结', ['奇幻']),
+    catalogEntry(90002, '仅别名命中', ['悬疑'], { aliases: ['药屋外传'] }),
+    catalogEntry(weekMediaId, '药屋本周重复', ['奇幻']),
+    catalogEntry(90003, '本季其他作品', ['动作']),
+    catalogEntry(90004, '药屋日名命中', ['奇幻'], { titleNative: '药屋の冒険' }),
+  ];
+  const state = submitQuery(createUiState(6), '药屋', items);
+  const scope = deriveScope(items, state, catalog);
+
+  assert.equal(scope.searchMode, true);
+  assert.equal(scope.baseScope.length, 3);
+  assert.equal(scope.displayed.length, 3);
+  assert.deepEqual(
+    scope.catalogBaseScope.map((it) => it.mediaId),
+    [90001, 90002, 90004],
+  );
+  assert.deepEqual(scope.catalogDisplayed, scope.catalogBaseScope);
+  assert.ok(scope.catalogDisplayed.every((it) => !('airingAt' in it) && !('weekday' in it)));
+
+  // genre 同时过滤目录命中，但不改变 catalogBaseScope
+  const withGenre = deriveScope(items, selectGenre(state, '悬疑'), catalog);
+  assert.deepEqual(
+    withGenre.catalogBaseScope.map((it) => it.mediaId),
+    [90001, 90002, 90004],
+  );
+  assert.deepEqual(
+    withGenre.catalogDisplayed.map((it) => it.mediaId),
+    [90002],
+  );
+  // 本周命中不受目录影响（「药屋」+ 「悬疑」本周 3 条）
+  assert.equal(withGenre.displayed.length, 3);
+
+  // 非搜索模式：目录分组为空
+  const dayScope = deriveScope(items, createUiState(6), catalog);
+  assert.equal(dayScope.searchMode, false);
+  assert.deepEqual(dayScope.catalogBaseScope, []);
+  assert.deepEqual(dayScope.catalogDisplayed, []);
+
+  // 省略 catalog / 传 null：行为与旧版一致（仅本周）
+  for (const omitted of [undefined, null]) {
+    const legacy = deriveScope(items, state, omitted);
+    assert.deepEqual(legacy.baseScope, scope.baseScope);
+    assert.deepEqual(legacy.displayed, scope.displayed);
+    assert.deepEqual(legacy.catalogBaseScope, []);
+    assert.deepEqual(legacy.catalogDisplayed, []);
+  }
+  // 纯函数：不修改输入
+  assert.equal(catalog.length, 5);
+});
+
+test('getEmptyState：本周 0 命中但目录有命中时返回 null，两侧都空才显示空态', () => {
+  const catalog = [catalogEntry(90001, '药屋已完结', ['奇幻'])];
+  const state = submitQuery(createUiState(6), '不存在的本周关键词', items);
+  // 目录条目仅用别名命中，使本周 displayed 为 0、catalogDisplayed 非空
+  const catalogByAlias = [catalogEntry(90001, '本季其他', ['奇幻'], { aliases: ['不存在的本周关键词'] })];
+  const scope = deriveScope(items, state, catalogByAlias);
+  assert.equal(scope.displayed.length, 0);
+  assert.equal(scope.catalogDisplayed.length, 1);
+
+  const input = {
+    items,
+    baseScope: scope.baseScope,
+    displayed: scope.displayed,
+    catalogDisplayed: scope.catalogDisplayed,
+    day: state.day,
+    todayWeekday: 6,
+    searchMode: scope.searchMode,
+    submittedQuery: state.submittedQuery,
+    genre: state.genre,
+    next: { mode: 'all-aired', item: null },
+  };
+  assert.equal(getEmptyState(input), null);
+  assert.deepEqual(getEmptyState({ ...input, catalogDisplayed: [] }), {
+    key: 'search-empty',
+    message: '没有找到与「不存在的本周关键词」匹配的作品。',
+    actions: [{ label: '清除搜索', type: 'clear-search' }],
+  });
+  assert.deepEqual(getEmptyState({ ...input, catalogDisplayed: [], genre: '奇幻' }), {
+    key: 'search-genre-empty',
+    message: '没有找到同时符合「不存在的本周关键词」和「奇幻」的作品。',
+    actions: [{ label: '清除搜索与筛选', type: 'clear-search-and-genre' }],
+  });
+  // 未传 catalogDisplayed 维持旧行为（本周有命中 → null；本周无命中 → 空态）
+  assert.equal(getEmptyState({ ...input, catalogDisplayed: undefined, displayed: catalog }), null);
+  assert.equal(getEmptyState({ ...input, catalogDisplayed: undefined }).key, 'search-empty');
+  assert.equal(catalog.length, 1);
+});
+
 const emptyToday = makeScheduleDoc({ name: 'empty-today' });
 const emptyWeek = makeScheduleDoc({ name: 'empty-week' });
 

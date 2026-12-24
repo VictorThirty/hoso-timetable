@@ -10,12 +10,14 @@ export interface FollowItemLike extends AiringItemLike {
 }
 
 /** 「我的追番」视图中的单个作品条目。 */
-export interface FollowViewEntry<T extends FollowItemLike = FollowItemLike> {
+export interface FollowViewEntry<T extends FollowItemLike = FollowItemLike, C = unknown> {
   mediaId: number;
-  /** 同 mediaId 首次出现的标题；本周无排期时为空串 */
+  /** 同 mediaId 首次出现的标题；本周与目录均无排期/标题时为空串 */
   title: string;
   /** 同 mediaId 中最早未播条目；已播或无排期时为 null */
   nextItem: T | null;
+  /** 标题由目录补足且无 nextItem 时携带的目录条目 */
+  catalogItem?: C;
 }
 
 /** 解析 localStorage 原始字符串；只保留正整数并去重升序，失败返回空数组。 */
@@ -28,8 +30,9 @@ export function serializeFollowIds(ids: readonly number[] | null | undefined): s
 export function toggleFollowId(ids: readonly number[] | null | undefined, mediaId: number): number[];
 
 /** 派生「我的追番」视图：有 nextItem 者按 airingAt → mediaId 升序，无待播者按 mediaId 升序排最后。 */
-export function buildFollowView<T extends FollowItemLike>(
+export function buildFollowView<T extends FollowItemLike, C extends { mediaId: number; title?: string } = T>(
   items: readonly T[] | null | undefined,
   followedIds: readonly number[] | null | undefined,
   nowMs: number,
-): Array<FollowViewEntry<T>>;
+  catalog?: readonly C[] | null,
+): Array<FollowViewEntry<T, C>>;

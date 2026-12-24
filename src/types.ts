@@ -96,6 +96,12 @@ export interface ScheduleItem {
   time: string;
 }
 
+/** 当季目录条目（作品级字段，不带任何排期字段）。 */
+export type CatalogItem = Omit<
+  ScheduleItem,
+  'airingId' | 'airingAt' | 'episode' | 'weekday' | 'date' | 'time'
+>;
+
 /** API 响应中的 meta：核心缓存 meta + 运行期字段。 */
 export interface ScheduleMeta {
   generatedAt: string;
@@ -137,6 +143,8 @@ export interface ScheduleMeta {
 export interface ScheduleResponse {
   meta: ScheduleMeta;
   items: ScheduleItem[];
+  /** 当季作品目录（旧缓存可缺省）；按热度顺序 */
+  catalog?: CatalogItem[];
   serverNow: string;
 }
 
