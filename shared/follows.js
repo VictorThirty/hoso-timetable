@@ -1,8 +1,9 @@
 /**
  * 追番清单的存储解析与视图派生纯函数（浏览器与 Node 共用，无依赖除 shared/airing.js）。
+ * 本模块不读写 localStorage：实际读写与 storage 事件监听在 src/hooks/useFollows.ts。
  *
  * - localStorage 键固定为 FOLLOWS_STORAGE_KEY，值为正整数 mediaId 去重升序数组的 JSON 字符串。
- * - 所有解析/读写失败静默降级，不抛错；函数均返回新数组，不修改输入。
+ * - 所有解析失败静默降级，不抛错；函数均返回新数组，不修改输入。
  * - 未播放送判定复用 getAiringStatus(item, nowMs).kind !== 'ended'，不另写时间逻辑。
  */
 
@@ -49,14 +50,14 @@ export function toggleFollowId(ids, mediaId) {
   if (index >= 0) {
     return current.slice(0, index).concat(current.slice(index + 1));
   }
-  return normalizeIds(current.concat(mediaId));
+  return current.concat(mediaId).sort((a, b) => a - b);
 }
 
 /**
  * 派生「我的追番」视图：
  * - 为每个已追 mediaId 保留一条记录（本周无排期时 title 为空串、nextItem 为 null），
  *   保证已追但本周无排期或全部已播的作品仍留在列表末尾且可取消。
- * - title 取同 mediaId 首次出现的条目标题。
+ * - title 取同 mediaId 首次出现的非空字符串标题。
  * - nextItem 为同 mediaId 中 getAiringStatus(it, nowMs).kind !== 'ended'
  *   且 airingAt 最小者（并列时保留首次出现者）。
  * - 有 nextItem 者按 airingAt → mediaId 升序，无待播者按 mediaId 升序排最后。
@@ -75,8 +76,8 @@ export function buildFollowView(items, followedIds, nowMs) {
     if (!isPositiveId(mediaId)) continue;
     const entry = entries.get(mediaId);
     if (!entry) continue;
-    if (!entry.hasTitle) {
-      entry.title = typeof it.title === 'string' ? it.title : '';
+    if (!entry.hasTitle && typeof it.title === 'string' && it.title !== '') {
+      entry.title = it.title;
       entry.hasTitle = true;
     }
     if (getAiringStatus(it, nowMs).kind === 'ended') continue;

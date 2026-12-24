@@ -22,7 +22,7 @@ function formatNextBroadcast(item: ScheduleItem): string {
 }
 
 /**
- * 侧栏“我的追番”（#follows）：眉标 // FOLLOWING + 标题 + 真实“已追 N 部”。
+ * 侧栏「我的追番」（#follows）：眉标 // FOLLOWING + 标题 + 真实「已追 N 部」。
  * - 视图由 buildFollowView 派生：按 mediaId 去重，取最早未播，无待播排末尾。
  * - 本周无排期的已追条目 title 为空串，回退显示「作品 #<mediaId>」，行内不出现空白；
  *   该行没有可打开的排期详情，只保留纯文本与可用的取消追番按钮。

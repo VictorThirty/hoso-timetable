@@ -50,7 +50,7 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
   const explicitThemeRef = useRef(false);
   const controller = useScheduleController();
-  const { followedIds, isFollowing, toggleFollow } = useFollows();
+  const { followedIds, toggleFollow } = useFollows();
   const {
     phase,
     loadError,
@@ -324,7 +324,7 @@ export default function App() {
           item={detail.item}
           weekDays={weekDays}
           nowMs={nowMs}
-          following={isFollowing(detail.item.mediaId)}
+          following={followedIds.has(detail.item.mediaId)}
           onToggleFollow={toggleFollow}
           onRequestClose={actions.closeDetail}
         />

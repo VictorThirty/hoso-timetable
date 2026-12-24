@@ -3298,6 +3298,12 @@ body {
   color: var(--ef-panel);
 }
 
+/* 行尾按钮左侧细线接上每行分隔线，已追与悬停时也不变深变粗。 */
+.sched-follow-btn.is-following,
+.sched-follow-btn.is-following:is(:hover, :focus-visible):not(:disabled) {
+  border-left-color: var(--ef-rule);
+}
+
 /* 主页行尾：固定 52px 宽、随整行拉伸（≥44px），左侧细线接上每行分隔线，
    与 .sched-cols 右侧预留列对齐；移动端也不挤压标题列。 */
 .sched-follow-btn {

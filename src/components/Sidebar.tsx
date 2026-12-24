@@ -14,7 +14,7 @@ export interface SidebarProps {
   onOpenDetail(item: ScheduleItem, trigger: HTMLButtonElement): void;
 }
 
-/** 侧栏（aside aria-label="侧栏"）：按顺序组合“接下来播出”→“我的追番”→“更新记录”。 */
+/** 侧栏（aside aria-label="侧栏"）：按顺序组合「接下来播出」→「我的追番」→「更新记录」。 */
 export function Sidebar({
   items,
   nowMs,

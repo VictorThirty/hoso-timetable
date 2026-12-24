@@ -124,3 +124,22 @@ test('buildFollowView 有 nextItem 按 airingAt 再 mediaId 升序，无待播�
   );
   assert.deepEqual(items, snapshot);
 });
+
+test('buildFollowView 跳过非字符串/空串标题并采用同 mediaId 后续非空字符串标题', () => {
+  const items = [
+    { ...item(10, '', 3600), title: 12345 },
+    item(10, '', 7200),
+    { ...item(10, '', 10800), title: undefined },
+    item(10, '作品A', 14400),
+    item(10, '作品B', 18000),
+    item(20, '', 3600),
+    { ...item(20, '', 7200), title: null },
+  ];
+  const view = buildFollowView(items, [10, 20], NOW_MS);
+  assert.equal(view[0].mediaId, 10);
+  assert.equal(view[0].title, '作品A');
+  assert.equal(view[0].nextItem, items[0]);
+  assert.equal(view[1].mediaId, 20);
+  assert.equal(view[1].title, '');
+  assert.equal(view[1].nextItem, items[5]);
+});

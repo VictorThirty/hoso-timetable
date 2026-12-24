@@ -10,7 +10,7 @@ import {
 export interface UseFollowsResult {
   /** 已追作品 mediaId 只读集合（每次变更生成新集合，供列表渲染与成员判断）。 */
   followedIds: ReadonlySet<number>;
-  /** 稳定回调：判断单个 mediaId 是否已追。 */
+  /** 判断单个 mediaId 是否已追（与 followedIds 同源）。 */
   isFollowing(mediaId: number): boolean;
   /** 稳定回调：切换单个 mediaId 的追番状态并写回 localStorage。 */
   toggleFollow(mediaId: number): void;
@@ -41,9 +41,12 @@ export function useFollows(): UseFollowsResult {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const handleStorage = (event: StorageEvent) => {
-      // key === null 表示 localStorage.clear()，此时也需重新读取。
+      // 只响应当前页面同源 localStorage 的变更；key === null 表示 clear()，也需重新读取。
+      if (event.storageArea && event.storageArea !== window.localStorage) return;
       if (event.key !== null && event.key !== FOLLOWS_STORAGE_KEY) return;
       const next = readFollowIds();
+      const prev = idsRef.current;
+      if (next.length === prev.length && next.every((id, i) => id === prev[i])) return;
       idsRef.current = next;
       setIds(next);
     };
@@ -52,8 +55,8 @@ export function useFollows(): UseFollowsResult {
   }, []);
 
   const isFollowing = useCallback((mediaId: number): boolean => {
-    return idsRef.current.includes(mediaId);
-  }, []);
+    return followedIds.has(mediaId);
+  }, [followedIds]);
 
   const toggleFollow = useCallback((mediaId: number): void => {
     const next = toggleFollowId(idsRef.current, mediaId);
