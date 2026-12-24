@@ -1300,15 +1300,32 @@ body {
   opacity: 1;
 }
 
+/* 出现「清除」时，按钮贴齐外框右端与底边，右下 8px 切角由外框统一切出；
+   空态没有清除按钮，外框保持直角（切角＝可点击）。 */
+.hoso-search:has(.hoso-clear) {
+  padding-right: 0;
+  -webkit-mask: linear-gradient(-45deg, transparent calc(0.5rem * var(--ef-cut-k)), #000 calc(0.5rem * var(--ef-cut-k) + 0.5px));
+  mask: linear-gradient(-45deg, transparent calc(0.5rem * var(--ef-cut-k)), #000 calc(0.5rem * var(--ef-cut-k) + 0.5px));
+}
+
 .hoso-search .hoso-clear {
   flex: none;
+  align-self: stretch;
   justify-content: center;
-  height: 44px;
   min-height: 44px;
+  margin: 0 -1px -1px 0;
   padding: 0 1.55rem 0 0.65rem;
+  overflow: hidden;
+  -webkit-mask: none;
+  mask: none;
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.02em;
+}
+
+/* 聚焦时底边 trace 线贯穿按钮底部，不被按钮底色盖断。 */
+.hoso-search:focus-within .hoso-clear {
+  box-shadow: inset 0 -1px 0 var(--ef-trace);
 }
 
 /* 类型筛选：桌面 chip 高 36、gap 6；触控 / ≤720 高 44、gap 8；可换行不横向滚动。 */

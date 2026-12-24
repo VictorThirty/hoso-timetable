@@ -948,3 +948,53 @@ test('[T09-TITLE-ZH] 标题中文化后显示中文且原名仍可搜索', async
 
   expect(consoleErrors).toEqual([]);
 });
+
+/**
+ * 搜索框出现「清除」时，按钮贴齐外框右端与底边，右下 8px 切角由外框统一提供，
+ * 不出现框内白缝/白三角；空态没有清除按钮时外框保持直角。
+ */
+test('[T09-SEARCH-CLEAR-ALIGN] 清除按钮贴齐右下、外框统一切角、空态直角', async ({ page }) => {
+  await openWith(page, readyBody(), FIXTURE_NOWS.ready);
+  const wrap = page.locator('.hoso-search');
+  const input = wrap.locator('input');
+
+  const emptyMask = await wrap.evaluate(
+    (el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage,
+  );
+  expect(emptyMask, '空态搜索框应保持直角').toBe('none');
+
+  await input.fill('fx');
+  const clear = wrap.locator('.hoso-clear');
+  await expect(clear).toBeVisible();
+
+  const metrics = await page.evaluate(() => {
+    const w = document.querySelector('.hoso-search') as HTMLElement;
+    const c = document.querySelector('.hoso-clear') as HTMLElement;
+    const wr = w.getBoundingClientRect();
+    const cr = c.getBoundingClientRect();
+    const ws = getComputedStyle(w);
+    const cs = getComputedStyle(c);
+    return {
+      rightGap: wr.right - cr.right,
+      bottomGap: wr.bottom - cr.bottom,
+      btnHeight: cr.height,
+      wrapMask: ws.maskImage || ws.webkitMaskImage,
+      btnMask: cs.maskImage || cs.webkitMaskImage,
+      btnOverflow: cs.overflow,
+      wrapPaddingRight: ws.paddingRight,
+    };
+  });
+  expect(metrics.rightGap, '清除按钮应贴齐搜索框右端').toBeLessThanOrEqual(1);
+  expect(metrics.bottomGap, '清除按钮应贴齐搜索框底边').toBeLessThanOrEqual(1);
+  expect(metrics.btnHeight).toBeGreaterThanOrEqual(44);
+  expect(metrics.wrapMask, '外框应提供统一右下切角').toContain('linear-gradient');
+  expect(metrics.btnMask, '按钮不应再叠加第二层切角').toBe('none');
+  expect(metrics.btnOverflow, '取消按钮遮罩后须裁掉擦入伪元素的溢出').toBe('hidden');
+  expect(metrics.wrapPaddingRight).toBe('0px');
+
+  // 聚焦时底边 trace 线仍贯穿按钮底部
+  await input.click();
+  const btnShadow = await clear.evaluate((el) => getComputedStyle(el).boxShadow);
+  expect(btnShadow).toContain('inset');
+  expect(btnShadow).toContain('-1px');
+});
