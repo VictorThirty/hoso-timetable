@@ -111,6 +111,11 @@ export function isCliTrigger({ headers, origin, secFetchSite, remoteAddress } = 
   return isLoopbackAddress(remoteAddress);
 }
 
+/** 判断 Content-Type 头的媒体类型是否为 application/json（忽略参数与大小写）。 */
+export function isApplicationJsonContentType(value) {
+  return typeof value === 'string' && value.split(';')[0].trim().toLowerCase() === 'application/json';
+}
+
 /** 生产静态与 API 共用的安全响应头（逐字，见 §6.4）。 */
 export function securityHeaders() {
   return {

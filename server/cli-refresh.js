@@ -110,6 +110,9 @@ export function decideRefreshRoute(health, config = {}) {
   } catch {
     // 路径不存在时保持 foreign-port
   }
+  const expectedDb = typeof config?.dbPath === 'string' ? normalizeDataDir(config.dbPath) : '';
+  const actualDb = typeof health?.dbPath === 'string' ? normalizeDataDir(health.dbPath) : '';
+  if (expectedDb && actualDb && expectedDb === actualDb) return 'use-service';
   return 'foreign-port';
 }
 
@@ -186,6 +189,12 @@ async function refreshLocally({ config, fetchImpl, now, logger, stdout, stderr }
         : '刷新失败，请稍后重试。';
     stderr(`[hoso-timetable] ${message}`);
     return 1;
+  } finally {
+    try {
+      runtime.close();
+    } catch {
+      // 关闭失败不影响已返回的退出码
+    }
   }
 }
 

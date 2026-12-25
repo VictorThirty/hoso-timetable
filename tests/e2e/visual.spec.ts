@@ -7,8 +7,10 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   FIXTURE_NOWS,
   SCREENSHOT_DIR,
+  corsHeaders,
   expectNoHorizontalOverflow,
   gotoReady,
+  mockFollowsApi,
   openDetailByKeyboard,
 } from './helpers';
 
@@ -406,6 +408,48 @@ test('[VISUAL-STANDALONE] 单文件离线页 file:// 外观与紧凑字标', asy
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
   page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+  // standalone 下 getSchedule 在线优先请求 127.0.0.1:8787（跨源，file:// Origin 为 null）：
+  // 统一用带 CORS 头的 Playwright route 拦截，避免依赖本机是否运行真实后端、也避免 CORS/404 控制台报错。
+  const html = readFileSync(path.resolve('番剧时间表.html'), 'utf8');
+  const embeddedMatch = /<script id="hoso-standalone-data">window\.__HOSO_STANDALONE_DATA__ = ([\s\S]*?);<\/script>/.exec(html);
+  const embeddedRaw = embeddedMatch?.[1] ?? '';
+  // serializeEmbeddedData 会在 JSON 两侧包裹 DATA_BEGIN/DATA_END 注释标记，截取首个 { 到末个 }。
+  const jsonStart = embeddedRaw.indexOf('{');
+  const jsonEnd = embeddedRaw.lastIndexOf('}');
+  const embeddedData = jsonStart >= 0 && jsonEnd > jsonStart ? JSON.parse(embeddedRaw.slice(jsonStart, jsonEnd + 1)) : null;
+  await page.route('http://127.0.0.1:8787/api/**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: corsHeaders(request), body: '' });
+      return;
+    }
+    const pathname = new URL(request.url()).pathname;
+    if (pathname === '/api/schedule' && embeddedData) {
+      // 返回与内嵌快照一致的 200 排期，serverNow 对齐固定时钟：既验证在线优先路径，又与内嵌快照展示一致
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { ...corsHeaders(request), 'Cache-Control': 'no-store' },
+        body: JSON.stringify({
+          ...embeddedData,
+          serverNow: new Date('2026-12-14T08:00:00+08:00').toISOString(),
+        }),
+      });
+      return;
+    }
+    if (pathname === '/api/follows' || pathname.startsWith('/api/follows/')) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { ...corsHeaders(request), 'Cache-Control': 'no-store' },
+      body: JSON.stringify(pathname === '/api/health' ? { app: 'hoso-timetable' } : { ok: true }),
+    });
+  });
+  await mockFollowsApi(page);
 
   // 内嵌快照为 12.14 周（仅 13 条周一排期）；固定到当天早间保证状态带存在下一部按钮（真实墙钟 12.25 已全部播出无 .hoso-next）。
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00+08:00'));

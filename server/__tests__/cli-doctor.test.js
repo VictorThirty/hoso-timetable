@@ -24,6 +24,7 @@ import { validateScheduleDoc } from '../lib/schema.js';
 import { getWeekInfo } from '../../shared/time.js';
 import { APP_VERSION, buildFetchSchedule, createRuntime } from '../runtime.js';
 import { decideRefreshRoute, main as refreshMain } from '../cli-refresh.js';
+import { createSqliteStorage } from '../lib/sqlite-storage.js';
 import { main as doctorMain, runDoctor } from '../cli-doctor.js';
 import { main as indexMain } from '../index.js';
 
@@ -35,7 +36,7 @@ const BANGUMI = JSON.parse(fs.readFileSync(new URL('../../test/fixtures/bangumi-
 
 function makeTempDir(t, prefix = 'hoso-t6-') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   return dir;
 }
 
@@ -790,14 +791,22 @@ test('CLI refresh 探测到本服务时带 X-Hoso-Cli:1 POST 而不是直接写�
   assert.ok(fetchCalls.some((call) => call.method === 'POST'));
   assert.ok(fetchCalls.some((call) => call.url.includes('cdn.jsdelivr.net')));
   const schedulePath = path.join(localDir, 'data', 'schedule.json');
-  assert.equal(fs.existsSync(schedulePath), true);
-  const doc = JSON.parse(fs.readFileSync(schedulePath, 'utf8'));
-  const validation = validateScheduleDoc(doc);
-  assert.equal(validation.ok, true, validation.errors?.join('; '));
-  assert.equal(doc.meta.weekStartDate, '2026-12-14');
-  const status = JSON.parse(fs.readFileSync(path.join(localDir, 'data', 'status.json'), 'utf8'));
-  assert.equal(status.trigger, 'cli');
-  assert.equal(status.lastOk, true);
+  assert.equal(fs.existsSync(schedulePath), false, '运行时不再写旧 schedule.json');
+  assert.equal(fs.existsSync(path.join(localDir, 'data', 'status.json')), false);
+  const sqlite = createSqliteStorage({ dataDir: localDir });
+  try {
+    const loaded = sqlite.loadCache();
+    assert.equal(loaded.state, 'ok');
+    const doc = loaded.doc;
+    const validation = validateScheduleDoc(doc);
+    assert.equal(validation.ok, true, validation.errors?.join('; '));
+    assert.equal(doc.meta.weekStartDate, '2026-12-14');
+    const status = sqlite.loadStatus();
+    assert.equal(status.trigger, 'cli');
+    assert.equal(status.lastOk, true);
+  } finally {
+    sqlite.close();
+  }
 
   // 5) 本地刷新失败（graphql_errors 不重试）→ 退出 1，不写缓存
   const failDir = makeTempDir(t, 'hoso-cli-fail-');
@@ -824,6 +833,12 @@ test('CLI refresh 探测到本服务时带 X-Hoso-Cli:1 POST 而不是直接写�
   assert.equal(failCode, 1);
   assert.ok(failErr.join('\n').includes(ERROR_MESSAGES.graphql_errors));
   assert.equal(fs.existsSync(path.join(failDir, 'data', 'schedule.json')), false);
+  const failSqlite = createSqliteStorage({ dataDir: failDir });
+  try {
+    assert.equal(failSqlite.loadCache().state, 'missing');
+  } finally {
+    failSqlite.close();
+  }
 });
 
 test('createRuntime 离线装配（不 listen）；index.main 配置错误返回退出码且不自动执行', async (t) => {
@@ -835,6 +850,9 @@ test('createRuntime 离线装配（不 listen）；index.main 配置错误返回
     },
     now: () => T0,
     logger: silentLogger(),
+  });
+  t.after(() => {
+    runtime.close();
   });
   assert.equal(typeof runtime.app, 'function');
   assert.equal(typeof runtime.manager.init, 'function');
@@ -876,4 +894,5 @@ test('createRuntime 离线装配（不 listen）；index.main 配置错误返回
   });
   assert.equal(doctorBadCode, 1);
   assert.ok(doctorErrs.join('\n').includes('端口无效'));
+  runtime.close();
 });

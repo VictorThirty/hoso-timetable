@@ -14,7 +14,7 @@
 | bangumi-data | 0.3.241 | **CC-BY-4.0** | 中文标题与 Bangumi 条目链接的数据快照，数据来源 **Bangumi 社区**，按署名要求在项目页脚、README 与本清单署名；远端固定版本加本地快照回退；https://github.com/bangumi-data/bangumi-data ，许可 https://creativecommons.org/licenses/by/4.0/ |
 | @fontsource-variable/saira | 5.3.1 | **OFL-1.1** | Saira 可变字体自托管；https://fonts.google.com/specimen/Saira ，许可 https://openfontlicense.org/ 与 https://scripts.sil.org/OFL |
 | @fontsource-variable/noto-sans-sc | 5.3.2 | **OFL-1.1** | Noto Sans SC 可变字体自托管；https://fonts.google.com/noto/specimen/Noto+Sans+SC ，许可同上 |
-| Node.js 运行时副本 | 本机现有 Node.js ≥20.19 | MIT | 后台常驻时复制到 `<DATA_DIR>/runtime/node-<版本>-<哈希前8位>.exe` 独立运行；https://nodejs.org/ ，许可 https://github.com/nodejs/node/blob/main/LICENSE |
+| Node.js 运行时副本 | 本机现有 Node.js ≥22.13 | MIT | 后台常驻时复制到 `<DATA_DIR>/runtime/node-<版本>-<哈希前8位>.exe` 独立运行；使用内置 `node:sqlite` 模块，无额外 SQLite 第三方 npm 依赖；https://nodejs.org/ ，许可 https://github.com/nodejs/node/blob/main/LICENSE |
 
 ## 开发/测试依赖
 

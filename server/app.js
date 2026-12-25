@@ -17,11 +17,18 @@ import path from 'node:path';
 import compression from 'compression';
 import express from 'express';
 
+import { isValidFollowMediaId, normalizeFollowBatchOps } from '../shared/follows.js';
 import { verifyBearer } from './lib/auth.js';
 import { ERROR_MESSAGES, RefreshError, toErrorObject } from './lib/errors.js';
 import {
+  createLocalSyncCors,
+  isAllowedLocalSyncOrigin,
+  isLocalSyncCorsEnabled,
+} from './lib/local-cors.js';
+import {
   isAllowedHost,
   isAllowedPostRequest,
+  isApplicationJsonContentType,
   isCliTrigger,
   securityHeaders,
 } from './lib/security.js';
@@ -96,7 +103,16 @@ function handleRefreshError(res, error, logger) {
   res.status(status).json(body);
 }
 
-export function createApp({ config, manager, scheduler = null, logger = null, version = '0.0.0', distDir, presence = null } = {}) {
+export function createApp({
+  config,
+  manager,
+  scheduler = null,
+  logger = null,
+  version = '0.0.0',
+  distDir,
+  presence = null,
+  followsStore = null,
+} = {}) {
   void version;
   const app = express();
   app.disable('x-powered-by');
@@ -121,7 +137,10 @@ export function createApp({ config, manager, scheduler = null, logger = null, ve
     next();
   });
 
-  // 3) 无 CORS：拒绝所有预检请求，不返回任何 Access-Control-Allow-* 头
+  // 本机追番同步受限 CORS（未启用或非覆盖路径时直接 next，行为与旧版一致）
+  app.use(createLocalSyncCors({ config }));
+
+  // 3) 拒绝其余预检请求，不返回任何 Access-Control-Allow-* 头
   app.use((req, res, next) => {
     if (req.method === 'OPTIONS') {
       res.status(403).type('text/plain; charset=utf-8').send('禁止跨站预检请求。');
@@ -141,6 +160,7 @@ export function createApp({ config, manager, scheduler = null, logger = null, ve
     next();
   });
 
+  app.use('/api/presence', express.text({ type: 'text/plain', limit: '4kb' }));
   app.use('/api', express.json({ limit: '10kb', type: 'application/json', strict: true }));
 
   app.get('/api/schedule', (_req, res) => {
@@ -245,14 +265,25 @@ export function createApp({ config, manager, scheduler = null, logger = null, ve
   app.post('/api/presence', (req, res) => {
     const origin = req.headers.origin;
     const secFetchSite = req.headers['sec-fetch-site'];
-    if (!isAllowedPostRequest({ origin, secFetchSite, host: req.headers.host }, config)) {
+    const crossAllowed = isLocalSyncCorsEnabled(config) && isAllowedLocalSyncOrigin(origin, req, config);
+    if (!crossAllowed && !isAllowedPostRequest({ origin, secFetchSite, host: req.headers.host }, config)) {
       res.status(403).json({
         error: { code: 'forbidden', message: '请求来源不被允许。', runId: null },
       });
       return;
     }
 
-    const body = req.body;
+    let body = req.body;
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        res.status(400).json({
+          error: { code: 'invalid_request', message: ERROR_MESSAGES.invalid_request, runId: null },
+        });
+        return;
+      }
+    }
     if (body === null || typeof body !== 'object' || Array.isArray(body)) {
       res.status(400).json({
         error: { code: 'invalid_request', message: '请求体必须是 JSON 对象。', runId: null },
@@ -286,6 +317,174 @@ export function createApp({ config, manager, scheduler = null, logger = null, ve
       });
     } catch (error) {
       sendInternalError(res, logger);
+    }
+  });
+
+  // 追番同步 API：跨源写需 local-cors 放行 + X-Hoso-Local-Client: 1，拒绝导航/非空目标。
+  app.use('/api/follows', (req, res, next) => {
+    if (!followsStore) {
+      res.status(503).json({
+        error: { code: 'cache_io', message: '追番存储暂不可用。', runId: null },
+      });
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const origin = req.headers.origin;
+      const hasOrigin = typeof origin === 'string' && origin.trim() !== '';
+      if (hasOrigin) {
+        const crossAllowed =
+          isLocalSyncCorsEnabled(config) && isAllowedLocalSyncOrigin(origin, req, config);
+        if (
+          !crossAllowed &&
+          !isAllowedPostRequest(
+            { origin, secFetchSite: req.headers['sec-fetch-site'], host: req.headers.host },
+            config,
+          )
+        ) {
+          res.status(403).json({
+            error: { code: 'forbidden', message: '请求来源不被允许。', runId: null },
+          });
+          return;
+        }
+        if (req.headers['x-hoso-local-client'] !== '1') {
+          res.status(403).json({
+            error: { code: 'forbidden', message: '缺少本机同步请求头。', runId: null },
+          });
+          return;
+        }
+        const fetchMode = req.headers['sec-fetch-mode'];
+        if (typeof fetchMode === 'string' && fetchMode.trim().toLowerCase() === 'navigate') {
+          res.status(403).json({
+            error: { code: 'forbidden', message: '请求来源不被允许。', runId: null },
+          });
+          return;
+        }
+        const fetchDest = req.headers['sec-fetch-dest'];
+        if (fetchDest !== undefined && String(fetchDest).trim().toLowerCase() !== 'empty') {
+          res.status(403).json({
+            error: { code: 'forbidden', message: '请求来源不被允许。', runId: null },
+          });
+          return;
+        }
+      }
+    }
+    next();
+  });
+
+  function handleFollowsStoreError(res, error) {
+    safeLog(logger, 'error', 'follows.error', {
+      code: 'cache_io',
+      message: '追番存储读写失败。',
+    });
+    res.status(503).json({
+      error: { code: 'cache_io', message: '追番存储暂不可用。', runId: null },
+    });
+  }
+
+  function isPlainObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function parseFollowMediaParam(raw) {
+    if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return null;
+    const mediaId = Number(raw);
+    return isValidFollowMediaId(mediaId) ? mediaId : null;
+  }
+
+  app.get('/api/follows', async (_req, res) => {
+    try {
+      res.status(200).json(await followsStore.listFollows());
+    } catch (error) {
+      handleFollowsStoreError(res, error);
+    }
+  });
+
+  app.put('/api/follows/:mediaId', async (req, res) => {
+    if (!isApplicationJsonContentType(req.headers['content-type'])) {
+      res.status(415).json({
+        error: { code: 'invalid_request', message: '请求必须使用 application/json。', runId: null },
+      });
+      return;
+    }
+    const mediaId = parseFollowMediaParam(req.params.mediaId);
+    if (mediaId === null) {
+      res.status(400).json({
+        error: { code: 'invalid_request', message: 'mediaId 必须是正整数。', runId: null },
+      });
+      return;
+    }
+    if (!isPlainObject(req.body) || typeof req.body.followed !== 'boolean') {
+      res.status(400).json({
+        error: { code: 'invalid_request', message: 'followed 必须是布尔值。', runId: null },
+      });
+      return;
+    }
+    try {
+      res.status(200).json(await followsStore.setFollow(mediaId, req.body.followed));
+    } catch (error) {
+      handleFollowsStoreError(res, error);
+    }
+  });
+
+  app.delete('/api/follows/:mediaId', async (req, res) => {
+    const mediaId = parseFollowMediaParam(req.params.mediaId);
+    if (mediaId === null) {
+      res.status(400).json({
+        error: { code: 'invalid_request', message: 'mediaId 必须是正整数。', runId: null },
+      });
+      return;
+    }
+    try {
+      res.status(200).json(await followsStore.setFollow(mediaId, false));
+    } catch (error) {
+      handleFollowsStoreError(res, error);
+    }
+  });
+
+  app.post('/api/follows/import', async (req, res) => {
+    if (!isApplicationJsonContentType(req.headers['content-type'])) {
+      res.status(415).json({
+        error: { code: 'invalid_request', message: '请求必须使用 application/json。', runId: null },
+      });
+      return;
+    }
+    const body = req.body;
+    if (
+      !isPlainObject(body) ||
+      !Array.isArray(body.mediaIds) ||
+      body.mediaIds.length > 500 ||
+      !body.mediaIds.every(isValidFollowMediaId)
+    ) {
+      res.status(400).json({
+        error: { code: 'invalid_request', message: 'mediaIds 必须是至多 500 个正整数。', runId: null },
+      });
+      return;
+    }
+    try {
+      res.status(200).json(await followsStore.importFollows(body.mediaIds));
+    } catch (error) {
+      handleFollowsStoreError(res, error);
+    }
+  });
+
+  app.post('/api/follows/sync', async (req, res) => {
+    if (!isApplicationJsonContentType(req.headers['content-type'])) {
+      res.status(415).json({
+        error: { code: 'invalid_request', message: '请求必须使用 application/json。', runId: null },
+      });
+      return;
+    }
+    const ops = isPlainObject(req.body) ? normalizeFollowBatchOps(req.body.ops, 100) : null;
+    if (ops === null) {
+      res.status(400).json({
+        error: { code: 'invalid_request', message: 'ops 必须是 1–100 个合法的追番赋值操作。', runId: null },
+      });
+      return;
+    }
+    try {
+      res.status(200).json(await followsStore.applyFollowOps(ops));
+    } catch (error) {
+      handleFollowsStoreError(res, error);
     }
   });
 

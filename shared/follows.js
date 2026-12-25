@@ -10,9 +10,15 @@
 import { getAiringStatus } from './airing.js';
 
 export const FOLLOWS_STORAGE_KEY = 'hoso-follows';
+export const FOLLOWS_QUEUE_STORAGE_KEY = 'hoso-follows-pending-v1';
+export const FOLLOWS_IMPORT_FLAG_KEY = 'hoso-follows-imported-v1';
 
 function isPositiveId(value) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+export function isValidFollowMediaId(value) {
+  return isPositiveId(value);
 }
 
 /** 规范化 ID 列表：只保留正整数、去重、升序返回。 */
@@ -51,6 +57,67 @@ export function toggleFollowId(ids, mediaId) {
     return current.slice(0, index).concat(current.slice(index + 1));
   }
   return current.concat(mediaId).sort((a, b) => a - b);
+}
+
+function dedupeOps(list) {
+  const byId = new Map();
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    if (!isPositiveId(entry.mediaId) || typeof entry.followed !== 'boolean') continue;
+    byId.set(entry.mediaId, { mediaId: entry.mediaId, followed: entry.followed });
+  }
+  return [...byId.values()].sort((a, b) => a.mediaId - b.mediaId);
+}
+
+/** 解析离线待同步队列 JSON 字符串；非法项静默剔除。 */
+export function parseFollowQueue(raw) {
+  if (typeof raw !== 'string' || raw === '') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? dedupeOps(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function serializeFollowQueue(ops) {
+  return JSON.stringify(dedupeOps(Array.isArray(ops) ? ops : []));
+}
+
+/** 严格校验并规范化批量赋值操作；任一元素非法或超量返回 null。 */
+export function normalizeFollowBatchOps(input, max = 100) {
+  if (!Array.isArray(input) || input.length === 0 || input.length > max) return null;
+  for (const entry of input) {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      Array.isArray(entry) ||
+      !isPositiveId(entry.mediaId) ||
+      typeof entry.followed !== 'boolean'
+    ) {
+      return null;
+    }
+  }
+  return dedupeOps(input);
+}
+
+/** 在 baseIds 上按绝对赋值 ops 增删，返回排序去重后的新数组。 */
+export function applyFollowOverlay(baseIds, ops) {
+  const set = new Set(normalizeIds(baseIds));
+  for (const op of dedupeOps(Array.isArray(ops) ? ops : [])) {
+    if (op.followed) set.add(op.mediaId);
+    else set.delete(op.mediaId);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+/** 校验 GET/写接口返回的 {mediaIds, revision, serverNow} 包络，非法返回 null。 */
+export function parseFollowsEnvelope(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (!Array.isArray(value.mediaIds) || !value.mediaIds.every(isPositiveId)) return null;
+  if (!Number.isInteger(value.revision) || value.revision < 0) return null;
+  if (typeof value.serverNow !== 'string' || value.serverNow === '') return null;
+  return { mediaIds: normalizeIds(value.mediaIds), revision: value.revision };
 }
 
 /**

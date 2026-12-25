@@ -21,7 +21,7 @@ import {
 import { countGenres, filterSearch } from '../../shared/search.js';
 import { secondsToBeijingSlot } from '../../shared/time.js';
 import type { CatalogItem, ScheduleItem, ScheduleResponse } from '../../src/types';
-import { TINY_PNG, waitForLayout } from './helpers';
+import { TINY_PNG, mockFollowsApi, waitForLayout } from './helpers';
 
 // 夹具 JS 工厂的 nowIso 默认参数会被 TS 推断为单一字面量；E2E 需要任意 nowIso，故收窄为显式签名。
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -61,6 +61,7 @@ async function openWith(
   await page.unroute(API_PATTERN).catch(() => undefined);
   await page.unroute(COVER_PATTERN).catch(() => undefined);
   await page.route('**/api/presence**', (route) => route.fulfill({ status: 204, body: '' }));
+  await mockFollowsApi(page);
   await page.clock.setFixedTime(new Date(nowIso));
   await page.route(COVER_PATTERN, async (route) => {
     if (options.brokenCoverUrl && route.request().url() === options.brokenCoverUrl) {

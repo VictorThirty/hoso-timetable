@@ -9,7 +9,12 @@ import { filterSearch } from '../../shared/search.js';
 import { sortItems } from '../../shared/airing.js';
 import { formatCatalogStatus } from '../../src/components/CatalogRow';
 import type { CatalogItem, ScheduleItem, ScheduleResponse } from '../../src/types';
-import { expectNoHorizontalOverflow, readLiveSequence, watchLiveRegion } from './helpers';
+import {
+  expectNoHorizontalOverflow,
+  mockFollowsApi,
+  readLiveSequence,
+  watchLiveRegion,
+} from './helpers';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const makeScheduleDoc = makeScheduleDocRaw as (options?: { name?: string }) => any;
@@ -179,6 +184,7 @@ async function openFixed(page: Page, body: unknown, onError?: (message: string) 
     if (route.request().method() === 'GET') await json(route, 200, body);
     else await route.fulfill({ status: 405, body: '' });
   });
+  await mockFollowsApi(page);
   await page.goto('/');
   await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
 }

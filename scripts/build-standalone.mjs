@@ -2,16 +2,17 @@
  * 把 Vite 的 standalone 产物打包成一个可双击打开的 HTML 文件。
  *
  * 前置：npm run build:standalone-core（vite build --mode standalone）
- * 数据：读取 <data-dir>/data/schedule.json（HOSO_DATA_DIR 可覆盖）
+ * 数据：读取 SQLite <data-dir>/data/hoso.sqlite（HOSO_DATA_DIR / HOSO_DB_PATH / --data-dir / --db-path 可覆盖）
  * 产物：项目根目录的 番剧时间表.html（JS/CSS/字体/图标全部内联，无外部依赖）
  */
 
 import fs from 'node:fs/promises';
-import os from 'node:os';
+
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { serializeEmbeddedData, standaloneFilePath } from '../server/lib/standalone.js';
+import { createSqliteStorage } from '../server/lib/sqlite-storage.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD_DIR = path.join(ROOT, 'dist.standalone');
@@ -32,6 +33,34 @@ function defaultDataDir() {
   if (process.env.HOSO_DATA_DIR) return path.resolve(process.env.HOSO_DATA_DIR);
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   return path.join(local, 'HosoTimetable');
+}
+
+function resolveDbPath(dataDir, dbPath) {
+  const raw = dbPath ?? process.env.HOSO_DB_PATH;
+  if (raw === 'default') return path.join(defaultDataDir(), 'data', 'hoso.sqlite');
+  if (typeof raw === 'string' && raw.trim() !== '') return path.resolve(raw);
+  return path.join(dataDir, 'data', 'hoso.sqlite');
+}
+
+function parseCliArgs(argv) {
+  const args = { dataDir: null, dbPath: null, output: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    const eq = arg.indexOf('=');
+    const name = eq !== -1 && arg.startsWith('--') ? arg.slice(0, eq) : arg;
+    let value = eq !== -1 && arg.startsWith('--') ? arg.slice(eq + 1) : null;
+    if (name === '--data-dir' || name === '--db-path' || name === '--output') {
+      if (value === null) {
+        value = argv[i + 1];
+        i += 1;
+      }
+      if (!value || value.startsWith('--')) throw new Error(`参数 ${name} 需要一个路径`);
+      args[name.slice(2).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase())] = value;
+      continue;
+    }
+    throw new Error(`未知参数：${arg}`);
+  }
+  return args;
 }
 
 async function toDataUri(relativeOrAbsolute, baseDir = ASSETS_DIR) {
@@ -59,43 +88,44 @@ async function inlineCssUrls(css) {
   });
 }
 
-async function readScheduleDoc() {
-  const dataDir = defaultDataDir();
-  const file = path.join(dataDir, 'data', 'schedule.json');
-  let doc;
+export async function readScheduleDoc({ dataDir, dbPath } = {}) {
+  const resolvedDataDir = path.resolve(dataDir || defaultDataDir());
+  const storage = createSqliteStorage({
+    dataDir: resolvedDataDir,
+    dbPath: resolveDbPath(resolvedDataDir, dbPath),
+  });
   try {
-    doc = JSON.parse(await fs.readFile(file, 'utf8'));
-  } catch (error) {
-    throw new Error(
-      `读取排期缓存失败：${file}\n` +
-        `请先运行 npm run refresh 生成缓存，或设置 HOSO_DATA_DIR 指向正确的数据目录。\n` +
-        `原始错误：${error.message}`,
-    );
+    await storage.ensureDirs();
+    const loaded = storage.loadCache();
+    if (loaded.state !== 'ok' || !loaded.doc) {
+      throw new Error(
+        `SQLite 中尚无可用排期缓存（${storage.paths.dbPath}，状态 ${loaded.state}）。\n` +
+          `请先运行 npm run refresh 生成数据（相同 HOSO_DATA_DIR / HOSO_DB_PATH）。`,
+      );
+    }
+    const doc = structuredClone(loaded.doc);
+    if (typeof doc.serverNow !== 'string') {
+      doc.serverNow = new Date().toISOString();
+    }
+    return doc;
+  } finally {
+    storage.close();
   }
-  if (!doc || !doc.meta || !Array.isArray(doc.items)) {
-    throw new Error(`排期缓存格式不正确：${file}`);
-  }
-  // 缓存文档本身不含 serverNow，由服务端组装响应时补；快照也需要这个字段通过前端校验。
-  if (typeof doc.serverNow !== 'string') {
-    doc.serverNow = new Date().toISOString();
-  }
-  return doc;
 }
 
-async function main() {
-  const doc = await readScheduleDoc();
-  let html = await fs.readFile(path.join(BUILD_DIR, 'index.html'), 'utf8');
+export async function renderStandaloneHtml({ doc, buildDir = BUILD_DIR, baseHtml } = {}) {
+  let html = baseHtml ?? (await fs.readFile(path.join(buildDir, 'index.html'), 'utf8'));
 
   // 1) 样式表内联（字体与底纹转成 data URI）
   for (const match of html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g)) {
-    const cssFile = path.resolve(BUILD_DIR, match[1].replace(/^\.\//, ''));
+    const cssFile = path.resolve(buildDir, match[1].replace(/^\.\//, ''));
     const css = await inlineCssUrls(await fs.readFile(cssFile, 'utf8'));
     html = html.replace(match[0], () => `<style>${css}</style>`);
   }
 
   // 2) 脚本内联：theme-init 保持普通脚本，Vite 入口保持 module
   for (const match of html.matchAll(/<script([^>]*)src="([^"]+)"([^>]*)><\/script>/g)) {
-    const srcFile = path.resolve(BUILD_DIR, match[2].replace(/^\.\//, ''));
+    const srcFile = path.resolve(buildDir, match[2].replace(/^\.\//, ''));
     const code = await fs.readFile(srcFile, 'utf8');
     const isModule = /\btype="module"/.test(match[1] + match[3]);
     const safeCode = code.replace(/<\/script/gi, '<\\/script');
@@ -112,7 +142,7 @@ async function main() {
     if (/^data:/.test(iconMatch[1])) {
       // 已经是 data URI，无需处理
     } else {
-      const uri = await toDataUri(iconMatch[1].replace(/^\.\//, ''), BUILD_DIR);
+      const uri = await toDataUri(iconMatch[1].replace(/^\.\//, ''), buildDir);
       html = html.replace(iconMatch[1], () => uri);
     }
   }
@@ -132,15 +162,34 @@ async function main() {
     throw new Error(`仍有未内联的绝对资源路径：${leftovers.join(', ')}`);
   }
 
-  const output = standaloneFilePath(ROOT);
+  return html;
+}
+
+export async function buildStandalone({ dataDir, dbPath, outputFile, buildDir = BUILD_DIR } = {}) {
+  const doc = await readScheduleDoc({ dataDir, dbPath });
+  const html = await renderStandaloneHtml({ doc, buildDir });
+  const output = outputFile ? path.resolve(outputFile) : standaloneFilePath(ROOT);
+  await fs.mkdir(path.dirname(output), { recursive: true });
   await fs.writeFile(output, html, 'utf8');
   const stat = await fs.stat(output);
+  return { output, html, bytes: stat.size, count: doc.items.length };
+}
+
+async function main(argv) {
+  const args = parseCliArgs(argv);
+  const result = await buildStandalone({
+    dataDir: args.dataDir ? path.resolve(args.dataDir) : undefined,
+    dbPath: args.dbPath ?? undefined,
+    outputFile: args.output ?? undefined,
+  });
   console.log(
-    `已生成：${output}\n条目：${doc.items.length}\n大小：${(stat.size / 1024 / 1024).toFixed(2)} MB`,
+    `已生成：${result.output}\n条目：${result.count}\n大小：${(result.bytes / 1024 / 1024).toFixed(2)} MB`,
   );
 }
 
-main().catch((error) => {
-  console.error(error.message || error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message || error);
+    process.exitCode = 1;
+  });
+}

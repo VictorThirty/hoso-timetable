@@ -113,8 +113,178 @@ export function preparingBody(nowIso: string, message = '正在准备第一份�
   return { status: 'preparing', message, runId: 'run-e2e-t11', serverNow: new Date(nowIso).toISOString() };
 }
 
+export interface FollowsMockControl {
+  /** 重置“服务端”清单与 revision（用于重新播种 localStorage 后模拟全新服务端）。 */
+  reset(ids?: number[]): void;
+  getIds(): number[];
+  getRevision(): number;
+}
+
+interface FollowsMockState {
+  mediaIds: number[];
+  revision: number;
+  control: FollowsMockControl;
+}
+
+const followsMocks = new WeakMap<Page, FollowsMockState>();
+
+function normalizePositiveIds(values: unknown): number[] {
+  if (!Array.isArray(values)) return [];
+  const out = new Set<number>();
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) out.add(value);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/** 跨源（如 file:// Origin null → 127.0.0.1）route.fulfill 所需的 CORS 响应头。 */
+export function corsHeaders(request: { headers(): Record<string, string> }): Record<string, string> {
+  return {
+    'Access-Control-Allow-Origin': request.headers()['origin'] ?? '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Hoso-Local-Client, Accept',
+    'Access-Control-Allow-Private-Network': 'true',
+  };
+}
+
 /**
- * 先装离线兜底路由：任何未单独拦截的 /api/* 返回 404 JSON，封面图返回本地微小 PNG。
+ * 有状态的本机追番 API stub（GET/import/sync/PUT/DELETE），按 page 用 WeakMap 隔离状态。
+ * 注册在离线兜底路由之后以优先匹配（Playwright 后注册优先）；重复调用同一 page 复用原状态与控制对象。
+ */
+export async function mockFollowsApi(page: Page, initialIds: number[] = []): Promise<FollowsMockControl> {
+  const existing = followsMocks.get(page);
+  if (existing) return existing.control;
+
+  const state: FollowsMockState = {
+    mediaIds: normalizePositiveIds(initialIds),
+    revision: 0,
+    control: {
+      reset(ids: number[] = []) {
+        state.mediaIds = normalizePositiveIds(ids);
+        state.revision = 0;
+      },
+      getIds: () => [...state.mediaIds],
+      getRevision: () => state.revision,
+    },
+  };
+  followsMocks.set(page, state);
+
+  const envelope = () => ({
+    mediaIds: [...state.mediaIds],
+    revision: state.revision,
+    serverNow: new Date().toISOString(),
+  });
+  const respond = (route: Route, status: number, body: unknown) =>
+    route.fulfill({
+      status,
+      contentType: 'application/json',
+      headers: { ...corsHeaders(route.request()), 'Cache-Control': 'no-store' },
+      body: JSON.stringify(body),
+    });
+
+  await page.route('**/api/follows**', async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const pathname = new URL(request.url()).pathname;
+
+    if (method === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: corsHeaders(request), body: '' });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/follows') {
+      await respond(route, 200, envelope());
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/follows/import') {
+      let parsed: { mediaIds?: unknown } = {};
+      try {
+        parsed = JSON.parse(request.postData() || '{}');
+      } catch {
+        parsed = {};
+      }
+      const merged = new Set(state.mediaIds);
+      let changed = false;
+      for (const id of normalizePositiveIds(parsed.mediaIds)) {
+        if (!merged.has(id)) {
+          merged.add(id);
+          changed = true;
+        }
+      }
+      if (changed) {
+        state.mediaIds = [...merged].sort((a, b) => a - b);
+        state.revision += 1;
+      }
+      await respond(route, 200, envelope());
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/follows/sync') {
+      let parsed: { ops?: unknown } = {};
+      try {
+        parsed = JSON.parse(request.postData() || '{}');
+      } catch {
+        parsed = {};
+      }
+      const set = new Set(state.mediaIds);
+      let changed = false;
+      if (Array.isArray(parsed.ops)) {
+        for (const op of parsed.ops) {
+          if (!op || typeof op !== 'object') continue;
+          const { mediaId, followed } = op as { mediaId?: unknown; followed?: unknown };
+          if (typeof mediaId !== 'number' || !Number.isSafeInteger(mediaId) || mediaId <= 0) continue;
+          if (typeof followed !== 'boolean') continue;
+          if (followed && !set.has(mediaId)) {
+            set.add(mediaId);
+            changed = true;
+          } else if (!followed && set.has(mediaId)) {
+            set.delete(mediaId);
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        state.mediaIds = [...set].sort((a, b) => a - b);
+        state.revision += 1;
+      }
+      await respond(route, 200, envelope());
+      return;
+    }
+
+    const itemMatch = /^\/api\/follows\/(\d+)$/.exec(pathname);
+    if (itemMatch && (method === 'PUT' || method === 'DELETE')) {
+      const mediaId = Number(itemMatch[1]);
+      let followed = false;
+      if (method === 'PUT') {
+        try {
+          const body = JSON.parse(request.postData() || '{}') as { followed?: unknown };
+          followed = body.followed === true;
+        } catch {
+          followed = false;
+        }
+      }
+      const set = new Set(state.mediaIds);
+      const had = set.has(mediaId);
+      if (followed) set.add(mediaId);
+      else set.delete(mediaId);
+      if (had !== followed) {
+        state.mediaIds = [...set].sort((a, b) => a - b);
+        state.revision += 1;
+      }
+      await respond(route, 200, envelope());
+      return;
+    }
+
+    await respond(route, 405, { error: { code: 'method_not_allowed', message: '不支持的追番接口请求。' } });
+  });
+
+  return state.control;
+}
+
+/**
+ * 先装离线兜底路由：任何未单独拦截的 /api/* 返回 404 JSON，封面图返回本地微小 PNG，
+ * 并默认挂上有状态追番 stub（避免 /api/follows 404 产生 console error 或落入本地模式）。
  * Playwright 路由按后注册优先匹配，故必须在 mockSchedule/mockRefresh 之前调用。
  */
 export async function installOfflineRoutes(page: Page): Promise<void> {
@@ -122,15 +292,23 @@ export async function installOfflineRoutes(page: Page): Promise<void> {
     await json(route, 200, { ok: true });
   });
   await page.route(API_PATTERN, async (route) => {
-    if (new URL(route.request().url()).pathname === '/api/presence') {
-      await json(route, 200, { ok: true });
+    const pathname = new URL(route.request().url()).pathname;
+    const headers = { 'Access-Control-Allow-Origin': route.request().headers()['origin'] ?? '*' };
+    if (pathname === '/api/presence') {
+      await json(route, 200, { ok: true }, headers);
       return;
     }
-    await json(route, 404, errorBody('not_found', '夹具不提供该接口。'));
+    if (pathname === '/api/health') {
+      // presence.ts 每 30s 探测 GET /api/health；与 fixture-server 一致返回 200，避免控制台 404 报错
+      await json(route, 200, { app: 'hoso-timetable' }, headers);
+      return;
+    }
+    await json(route, 404, errorBody('not_found', '夹具不提供该接口。'), headers);
   });
   await page.route(COVER_PATTERN, async (route) => {
     await route.fulfill({ status: 200, contentType: 'image/png', body: TINY_PNG });
   });
+  await mockFollowsApi(page);
 }
 
 /** 拦截 GET /api/schedule：可传固定响应体或按请求序号逐步返回的 resolver。 */

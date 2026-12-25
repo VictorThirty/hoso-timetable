@@ -2,6 +2,20 @@ import type { AiringItemLike } from './airing.js';
 
 /** localStorage 键（值为正整数 mediaId 去重升序数组的 JSON 字符串）。 */
 export const FOLLOWS_STORAGE_KEY: 'hoso-follows';
+export const FOLLOWS_QUEUE_STORAGE_KEY: 'hoso-follows-pending-v1';
+export const FOLLOWS_IMPORT_FLAG_KEY: 'hoso-follows-imported-v1';
+
+export interface FollowOp {
+  mediaId: number;
+  followed: boolean;
+}
+
+export function isValidFollowMediaId(value: unknown): value is number;
+export function parseFollowQueue(raw: string | null | undefined): FollowOp[];
+export function serializeFollowQueue(ops: readonly FollowOp[] | null | undefined): string;
+export function normalizeFollowBatchOps(input: unknown, max?: number): FollowOp[] | null;
+export function applyFollowOverlay(baseIds: readonly number[] | null | undefined, ops: readonly FollowOp[] | null | undefined): number[];
+export function parseFollowsEnvelope(value: unknown): { mediaIds: number[]; revision: number } | null;
 
 /** 追番条目对应的排期条目形状。 */
 export interface FollowItemLike extends AiringItemLike {

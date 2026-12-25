@@ -59,6 +59,11 @@ export async function main(options = {}) {
       message: `无法监听 ${config.host}:${config.port}，请检查端口是否被占用。`,
     });
     stderr(`[hoso-timetable] 无法监听 ${config.host}:${config.port}：${error?.code ?? '未知错误'}`);
+    try {
+      runtime.close();
+    } catch {
+      // 忽略关闭存储异常
+    }
     return 1;
   }
 
@@ -89,6 +94,11 @@ export async function main(options = {}) {
     }
     logger.info('server.stop', { data: { reason: signal } });
     server.close(() => {
+      try {
+        runtime.close();
+      } catch {
+        // 忽略关闭存储异常
+      }
       process.exitCode = 0;
     });
     if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
@@ -105,6 +115,11 @@ export async function main(options = {}) {
       code: typeof error?.code === 'string' && error.code !== '' ? error.code : event,
       message: '服务发生未处理的错误，即将退出。',
     });
+    try {
+      runtime.close();
+    } catch {
+      // 忽略关闭存储异常
+    }
     process.exit(1);
   };
   process.on('uncaughtException', (error) => onFatal('uncaughtException', error));

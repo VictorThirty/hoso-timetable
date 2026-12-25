@@ -55,7 +55,7 @@ export function isLoopbackHost(host) {
 
 function parseArgs(argv) {
   const list = Array.isArray(argv) ? argv.map((item) => String(item)) : [];
-  const cli = { port: undefined, host: undefined, dataDir: undefined, devApi: false, autoStop: undefined };
+  const cli = { port: undefined, host: undefined, dataDir: undefined, dbPath: undefined, devApi: false, autoStop: undefined };
   for (let i = 0; i < list.length; i += 1) {
     const arg = list[i];
     let name = arg;
@@ -88,7 +88,7 @@ function parseArgs(argv) {
       }
       continue;
     }
-    if (name === '--port' || name === '--host' || name === '--data-dir') {
+    if (name === '--port' || name === '--host' || name === '--data-dir' || name === '--db-path') {
       if (!hasInlineValue) {
         const next = list[i + 1];
         if (next === undefined || next.startsWith('--')) {
@@ -102,7 +102,8 @@ function parseArgs(argv) {
       }
       if (name === '--port') cli.port = value;
       else if (name === '--host') cli.host = value;
-      else cli.dataDir = value;
+      else if (name === '--data-dir') cli.dataDir = value;
+      else cli.dbPath = value;
     }
     // 其它未知参数忽略（不改变已识别项）
   }
@@ -155,7 +156,7 @@ function parseHost(value, source) {
   return host;
 }
 
-function defaultDataDir(env, platform) {
+export function defaultDataDir(env, platform = process.platform) {
   const home = readEnv(env, 'HOME') ?? readEnv(env, 'USERPROFILE') ?? os.homedir();
   if (platform === 'win32') {
     const localAppData = readEnv(env, 'LOCALAPPDATA') ?? path.join(home, 'AppData', 'Local');
@@ -308,10 +309,20 @@ export function loadConfig({
     allowedOrigins.push(...DEV_WEB_ORIGINS);
   }
 
+  const rawDbPath = cli.dbPath ?? readEnv(safeEnv, 'HOSO_DB_PATH');
+  const dbPath =
+    rawDbPath === 'default'
+      ? path.join(defaultDataDir(safeEnv, platform), 'data', 'hoso.sqlite')
+      : rawDbPath !== undefined
+        ? path.resolve(rawDbPath)
+        : path.resolve(dataDir, 'data', 'hoso.sqlite');
+
   return {
     host,
     port,
     dataDir,
+    dbPath,
+    localSyncCorsEnabled: loopback,
     devApi,
     autoStop,
     adminToken,

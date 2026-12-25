@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 
 $MAIN_TASK = 'HosoTimetable'
 $WATCHDOG_TASK = 'HosoTimetable-Watchdog'
-$MIN_NODE = @(20, 19)
+$MIN_NODE = @(22, 13)
 
 if ([string]::IsNullOrWhiteSpace($ProjectRoot)) { $ProjectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) }
 $ProjectRoot = Get-HosoFullPath $ProjectRoot
@@ -40,14 +40,14 @@ function Get-HosoAppVersion {
 
 function Get-HosoNodeInfo {
   $cmd = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($null -eq $cmd -or [string]::IsNullOrWhiteSpace([string]$cmd.Source)) { throw '未找到 node.exe（请安装 Node.js >= 20.19）。' }
+  if ($null -eq $cmd -or [string]::IsNullOrWhiteSpace([string]$cmd.Source)) { throw '未找到 node.exe（请安装 Node.js >= 22.13）。' }
   $exe = [string]$cmd.Source
   $raw = [string](& $exe '--version' 2>$null)
   $match = [regex]::Match($raw, 'v?(\d+)\.(\d+)\.(\d+)')
   if (-not $match.Success) { throw "无法读取 Node 实际版本：$raw" }
   $parts = @([int]$match.Groups[1].Value, [int]$match.Groups[2].Value, [int]$match.Groups[3].Value)
   if ($parts[0] -lt $MIN_NODE[0] -or ($parts[0] -eq $MIN_NODE[0] -and $parts[1] -lt $MIN_NODE[1])) {
-    throw "Node.js 版本过低（$raw），要求 >= 20.19。"
+    throw "Node.js 版本过低（$raw），要求 >= 22.13。"
   }
   return @{ Exe = $exe; Version = ('{0}.{1}.{2}' -f $parts[0], $parts[1], $parts[2]); Hash8 = (Get-NodeHash8 $exe) }
 }
@@ -173,14 +173,18 @@ function New-HosoLauncherFiles {
   $dataLit = ConvertTo-VbsStringLiteral $DataDir
   $nodeLit = ConvertTo-VbsStringLiteral $RuntimePath
   $entryLit = ConvertTo-VbsStringLiteral (Join-Path $ProjectRoot 'server/index.js')
+  $dbPathEnv = if ([string]::IsNullOrWhiteSpace($env:HOSO_DB_PATH)) { '' } else { $env:HOSO_DB_PATH }
   if ($LauncherMode -eq 'vbs') {
+    $dbLine = ''
+    if ($dbPathEnv -ne '') { $dbLine = 'shell.Environment("Process")("HOSO_DB_PATH") = "' + (ConvertTo-VbsStringLiteral $dbPathEnv) + '"' + [Environment]::NewLine }
+    $runLine = 'shell.Run """" & "' + $nodeLit + '" & """ --disable-warning=ExperimentalWarning """ & "' + $entryLit + '" & """", 0, False'
     $vbs = @"
 Option Explicit
 Dim shell
 Set shell = CreateObject("WScript.Shell")
 shell.CurrentDirectory = "$projectLit"
 shell.Environment("Process")("HOSO_DATA_DIR") = "$dataLit"
-shell.Run """" & "$nodeLit" & """ """ & "$entryLit" & """", 0, False
+$dbLine$runLine
 "@
     Write-Utf16LeBomFile (Join-Path $TargetDir 'start-hidden.vbs') $vbs
   } else {
@@ -188,10 +192,13 @@ shell.Run """" & "$nodeLit" & """ """ & "$entryLit" & """", 0, False
     $nodePs = ConvertTo-PsSingleQuotedLiteral $RuntimePath
     $projectPs = ConvertTo-PsSingleQuotedLiteral $ProjectRoot
     $entryPs = ConvertTo-PsSingleQuotedLiteral (Join-Path $ProjectRoot 'server/index.js')
+    $dbEnvLine = ''
+    if ($dbPathEnv -ne '') { $dbEnvLine = "`$env:HOSO_DB_PATH = '" + (ConvertTo-PsSingleQuotedLiteral $dbPathEnv) + "'" + [Environment]::NewLine }
     $text = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new()" + [Environment]::NewLine +
       "`$env:HOSO_DATA_DIR = '$psLit'" + [Environment]::NewLine +
+      $dbEnvLine +
       "Set-Location -LiteralPath '$projectPs'" + [Environment]::NewLine +
-      "Start-Process -FilePath '$nodePs' -ArgumentList @('$entryPs') -WindowStyle Hidden -WorkingDirectory '$projectPs'" + [Environment]::NewLine
+      "Start-Process -FilePath '$nodePs' -ArgumentList @('--disable-warning=ExperimentalWarning', '$entryPs') -WindowStyle Hidden -WorkingDirectory '$projectPs'" + [Environment]::NewLine
     Write-Utf8BomFile (Join-Path $TargetDir 'start-hidden.ps1') $text
   }
   $repairPs = ConvertTo-VbsStringLiteral (Join-Path $ProjectRoot 'scripts/health-repair.ps1')
@@ -480,8 +487,8 @@ try {
       else { $env:HOSO_DATA_DIR = $previousDataDirEnv }
       Pop-Location
     }
-    # 首份缓存就绪时顺带生成可双击打开的离线快照；失败不阻断安装。
-    if (Test-Path -LiteralPath (Join-Path $DataDir 'data/schedule.json') -PathType Leaf) {
+    # 首份 SQLite 缓存就绪时顺带生成可双击打开的离线快照；失败不阻断安装。
+    if (Test-Path -LiteralPath (Join-Path $DataDir 'data/hoso.sqlite') -PathType Leaf) {
       Push-Location $ProjectRoot
       $previousSnapshotEnv = $env:HOSO_DATA_DIR
       try {

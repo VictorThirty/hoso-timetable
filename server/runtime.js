@@ -21,7 +21,7 @@ import { loadTitleEntries } from './lib/titles.js';
 import { RefreshError } from './lib/errors.js';
 import { createRefreshBudget, createFetchJson } from './lib/fetch-json.js';
 import { createProxyDispatcher } from './lib/proxy.js';
-import { createStorage } from './lib/storage.js';
+import { createSqliteStorage } from './lib/sqlite-storage.js';
 import { buildBangumiIndex, transformSchedule } from './lib/transform.js';
 import { createAniListProvider, ANILIST_ENDPOINT } from './providers/anilist.js';
 import { createBangumiDataProvider, readBangumiVersion } from './providers/bangumi-data.js';
@@ -177,7 +177,7 @@ export function buildFetchSchedule({
  * 组装运行时（不 listen）。
  * @returns {{ app: import('express').Express, manager: object, scheduler: object, logger: object, storage: object, init: () => Promise<any> }}
  */
-export function createRuntime(config, { fetchImpl, now = Date.now, logger = null } = {}) {
+export function createRuntime(config, { fetchImpl, now = Date.now, logger = null, storage: injectedStorage = null } = {}) {
   if (!config || typeof config !== 'object') throw new TypeError('createRuntime 需要 config');
   const nowFn = typeof now === 'function' ? now : () => Number(now);
   const version = APP_VERSION;
@@ -186,8 +186,15 @@ export function createRuntime(config, { fetchImpl, now = Date.now, logger = null
   const logDir = config.dataDir ? path.join(config.dataDir, 'logs') : '';
   const activeLogger = logger ?? createLogger({ logDir, now: nowFn });
 
-  // 2) storage
-  const storage = createStorage({ dataDir: config.dataDir, now: nowFn, logger: activeLogger });
+  // 2) storage（SQLite 为唯一运行时业务数据源）
+  const storage =
+    injectedStorage ??
+    createSqliteStorage({
+      dataDir: config.dataDir,
+      dbPath: config.dbPath,
+      now: nowFn,
+      logger: activeLogger,
+    });
 
   // 3) providers
   const { dispatcher } = createProxyDispatcher(config.proxyUrl ?? '');
@@ -251,7 +258,20 @@ export function createRuntime(config, { fetchImpl, now = Date.now, logger = null
     version,
     distDir: config.distDir,
     presence,
+    followsStore: storage,
   });
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    try {
+      if (presence && typeof presence.stop === 'function') presence.stop();
+    } catch {
+      // 忽略停机清理异常
+    }
+    if (storage && typeof storage.close === 'function') storage.close();
+  };
 
   return {
     app,
@@ -261,5 +281,6 @@ export function createRuntime(config, { fetchImpl, now = Date.now, logger = null
     logger: activeLogger,
     storage,
     init: () => manager.init(),
+    close,
   };
 }

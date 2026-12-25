@@ -11,6 +11,12 @@ import type {
   PreparingBody,
   ScheduleResponse,
 } from './types';
+import { isCrossOriginApi, resolveApiUrl } from './api-base';
+import { parseFollowsEnvelope } from '../shared/follows.js';
+
+export function getApiUrl(path: string): string {
+  return resolveApiUrl(path);
+}
 
 export const SERVICE_UNREACHABLE_MESSAGE = '无法连接本机更新服务，请确认后台程序正在运行。';
 export const UNRECOGNIZED_RESPONSE_MESSAGE = '更新服务返回了无法识别的数据，请稍后重试。';
@@ -177,54 +183,145 @@ function errorFromResponse(res: Response, body: unknown): ApiError {
   });
 }
 
+const SCHEDULE_CACHE_KEY = 'hoso-schedule-cache-v1';
+const STANDALONE_TIMEOUT_MS = 2500;
+
+function scheduleFetchInit(signal?: AbortSignal): RequestInit {
+  const init: RequestInit = {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  };
+  // 跨源 GET 不带 cache:'no-store'，避免浏览器附加 Cache-Control 头触发额外预检。
+  if (!isCrossOriginApi()) init.cache = 'no-store';
+  return init;
+}
+
+function scheduleTimestamp(data: ScheduleResponse): number {
+  const generatedAt = (data.meta as { generatedAt?: unknown }).generatedAt;
+  if (typeof generatedAt !== 'string') return 0;
+  const ts = Date.parse(generatedAt);
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+function readCachedSchedule(): ScheduleResponse | null {
+  try {
+    const raw = window.localStorage.getItem(SCHEDULE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isScheduleResponse(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readStandaloneFallback(embedded: ScheduleResponse): ScheduleResponse {
+  const cached = readCachedSchedule();
+  const chosen = cached && scheduleTimestamp(cached) > scheduleTimestamp(embedded) ? cached : embedded;
+  return { ...chosen, serverNow: new Date().toISOString() };
+}
+
+function createAbortError(): Error {
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException('The operation was aborted.', 'AbortError');
+  }
+  const error = new Error('The operation was aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
+function throwExternalAbort(signal?: AbortSignal): never {
+  if (signal?.reason !== undefined && isAbortError(signal.reason)) throw signal.reason;
+  throw createAbortError();
+}
+
 /**
  * GET /api/schedule
- * - 200 → {kind:'ready', data}
- * - 202 → {kind:'preparing', message, runId, serverNow}
- * - 503/其它非预期状态/网络错误 → 抛 ApiError（AbortError 原样抛出）
+ * - 非 standalone：200 → ready；202 → preparing；503/其它非预期状态/网络错误 → 抛 ApiError（AbortError 原样抛出）。
+ * - standalone：在线优先（2.5s 超时），失败/非 200/形状非法时回退 localStorage 缓存与内嵌快照中较新的一份，
+ *   并刷新 serverNow 为当前时间；外部 signal abort 原样抛 AbortError。
  */
 export async function getSchedule(signal?: AbortSignal): Promise<ScheduleResult> {
   const embedded = getEmbeddedSchedule();
-  if (embedded) return { kind: 'ready', data: embedded };
+  const url = resolveApiUrl('/api/schedule');
 
-  let res: Response;
-  try {
-    res = await fetch('/api/schedule', {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-      signal,
-    });
-  } catch (error) {
-    if (isAbortError(error)) throw error;
-    throw createServiceUnreachableError();
-  }
-
-  const body = await readJson(res);
-
-  if (res.status === 200) {
-    if (!isScheduleResponse(body)) throw createUnrecognizedError(200, body);
-    return { kind: 'ready', data: body };
-  }
-
-  if (res.status === 202) {
-    if (isRecord(body) && body.status === 'preparing') {
-      const preparing = body as unknown as Partial<PreparingBody>;
-      return {
-        kind: 'preparing',
-        message:
-          typeof preparing.message === 'string' && preparing.message.trim() !== ''
-            ? preparing.message
-            : PREPARING_FALLBACK_MESSAGE,
-        runId: typeof preparing.runId === 'string' ? preparing.runId : null,
-        serverNow: typeof preparing.serverNow === 'string' ? preparing.serverNow : '',
-      };
+  if (!embedded) {
+    let res: Response;
+    try {
+      res = await fetch(url, scheduleFetchInit(signal));
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw createServiceUnreachableError();
     }
-    if (readErrorEnvelope(body) !== null) throw errorFromResponse(res, body);
-    throw createUnrecognizedError(202, body);
+
+    const body = await readJson(res);
+
+    if (res.status === 200) {
+      if (!isScheduleResponse(body)) throw createUnrecognizedError(200, body);
+      return { kind: 'ready', data: body };
+    }
+
+    if (res.status === 202) {
+      if (isRecord(body) && body.status === 'preparing') {
+        const preparing = body as unknown as Partial<PreparingBody>;
+        return {
+          kind: 'preparing',
+          message:
+            typeof preparing.message === 'string' && preparing.message.trim() !== ''
+              ? preparing.message
+              : PREPARING_FALLBACK_MESSAGE,
+          runId: typeof preparing.runId === 'string' ? preparing.runId : null,
+          serverNow: typeof preparing.serverNow === 'string' ? preparing.serverNow : '',
+        };
+      }
+      if (readErrorEnvelope(body) !== null) throw errorFromResponse(res, body);
+      throw createUnrecognizedError(202, body);
+    }
+
+    throw errorFromResponse(res, body);
   }
 
-  throw errorFromResponse(res, body);
+  const inner = new AbortController();
+  let externalAborted = signal?.aborted ?? false;
+  const onExternalAbort = () => {
+    externalAborted = true;
+    inner.abort();
+  };
+  if (signal) {
+    if (signal.aborted) inner.abort();
+    else signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    inner.abort();
+  }, STANDALONE_TIMEOUT_MS);
+
+  try {
+    let res: Response;
+    try {
+      res = await fetch(url, scheduleFetchInit(inner.signal));
+    } catch {
+      if (externalAborted || signal?.aborted) throwExternalAbort(signal);
+      return { kind: 'ready', data: readStandaloneFallback(embedded) };
+    }
+    if (externalAborted || signal?.aborted) throwExternalAbort(signal);
+
+    const body = await readJson(res);
+    if (externalAborted || signal?.aborted) throwExternalAbort(signal);
+
+    if (res.status === 200 && isScheduleResponse(body)) {
+      try {
+        window.localStorage.setItem(SCHEDULE_CACHE_KEY, JSON.stringify(body));
+      } catch {
+        // QuotaExceeded / 隐私模式写入失败静默忽略
+      }
+      return { kind: 'ready', data: body };
+    }
+
+    return { kind: 'ready', data: readStandaloneFallback(embedded) };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onExternalAbort);
+  }
 }
 
 /**
@@ -249,7 +346,7 @@ export async function postRefresh(token?: string): Promise<ScheduleResponse> {
 
   let res: Response;
   try {
-    res = await fetch('/api/refresh', {
+    res = await fetch(resolveApiUrl('/api/refresh'), {
       method: 'POST',
       headers,
       body: '{}',
@@ -267,4 +364,86 @@ export async function postRefresh(token?: string): Promise<ScheduleResponse> {
   }
 
   throw errorFromResponse(res, body);
+}
+
+export interface FollowsEnvelope {
+  mediaIds: number[];
+  revision: number;
+}
+
+export async function getFollows(signal?: AbortSignal): Promise<FollowsEnvelope> {
+  let res: Response;
+  try {
+    res = await fetch(resolveApiUrl('/api/follows'), {
+      method: 'GET',
+      signal,
+    });
+  } catch (error) {
+    if (isAbortError(error)) throw error;
+    throw createServiceUnreachableError();
+  }
+
+  const body = await readJson(res);
+  if (res.status !== 200) {
+    throw new ApiError(`读取追番清单失败（HTTP ${res.status}）。`, {
+      status: res.status,
+      code: 'http_error',
+    });
+  }
+  const parsed = parseFollowsEnvelope(body);
+  if (!parsed) throw createUnrecognizedError(res.status, body);
+  return parsed;
+}
+
+async function writeFollowsRequest(
+  path: string,
+  method: 'PUT' | 'POST',
+  payload: unknown,
+  signal?: AbortSignal,
+): Promise<FollowsEnvelope> {
+  let res: Response;
+  try {
+    res = await fetch(resolveApiUrl(path), {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Hoso-Local-Client': '1',
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (error) {
+    if (isAbortError(error)) throw error;
+    throw createServiceUnreachableError();
+  }
+
+  const body = await readJson(res);
+  if (res.status < 200 || res.status >= 300) {
+    throw errorFromResponse(res, body);
+  }
+  const parsed = parseFollowsEnvelope(body);
+  if (!parsed) throw createUnrecognizedError(res.status, body);
+  return parsed;
+}
+
+export function setFollowRemote(
+  mediaId: number,
+  followed: boolean,
+  signal?: AbortSignal,
+): Promise<FollowsEnvelope> {
+  return writeFollowsRequest(`/api/follows/${mediaId}`, 'PUT', { followed }, signal);
+}
+
+export function importFollowsRemote(
+  mediaIds: number[],
+  signal?: AbortSignal,
+): Promise<FollowsEnvelope> {
+  return writeFollowsRequest('/api/follows/import', 'POST', { mediaIds }, signal);
+}
+
+export function syncFollowsRemote(
+  ops: Array<{ mediaId: number; followed: boolean }>,
+  signal?: AbortSignal,
+): Promise<FollowsEnvelope> {
+  return writeFollowsRequest('/api/follows/sync', 'POST', { ops }, signal);
 }

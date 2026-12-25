@@ -6,7 +6,7 @@ import {
   makeScheduleDoc as makeScheduleDocRaw,
 } from '../../test/fixtures/schedule-fixtures.js';
 import type { ScheduleResponse } from '../../src/types';
-import { expectNoHorizontalOverflow } from './helpers';
+import { expectNoHorizontalOverflow, mockFollowsApi } from './helpers';
 
 // 夹具 JS 工厂的 nowIso 默认参数会被 TS 推断为单一字面量；E2E 需要任意 nowIso，故收窄为显式签名。
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -61,6 +61,7 @@ async function openFixed(page: Page, nowIso: string, body: unknown): Promise<voi
     if (route.request().method() === 'GET') await json(route, 200, body);
     else await route.fulfill({ status: 405, body: '' });
   });
+  await mockFollowsApi(page);
   await page.goto('/');
   await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
 }
@@ -132,7 +133,10 @@ test('[T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/�
   await expect(btn.locator('.hoso-follow-label')).toHaveText('追番');
   await expect(btn.locator('.hoso-follow-label')).toHaveAttribute('aria-hidden', 'true');
   expect(Math.abs((await btn.boundingBox())!.width - 84)).toBeLessThan(1);
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBeNull();
+  // 在线 mock 首次导入空清单后镜像规范化为 '[]'
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[]');
 
   await btn.click();
   await expect(btn).toHaveText('已追');
@@ -141,7 +145,9 @@ test('[T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/�
   await expect(btn).toHaveClass(/is-following/);
   await expect(btn.locator('svg.hoso-follow-icon path.icon-check')).toHaveCount(1);
   await expect(btn.locator('.hoso-follow-label')).toHaveText('已追');
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[810076]');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[810076]');
 
   // 已追按钮 hover：label 字号压为 0、::after 视觉显示「取消」，DOM textContent 仍为「已追」
   await btn.hover();
@@ -174,7 +180,9 @@ test('[T11-FOLLOW-ONECLICK] 首页行尾一键追番、侧栏 #follows 顺序/�
   await expect(btn).toHaveAttribute('aria-pressed', 'false');
   await expect(panel.locator('.hoso-side-count')).toHaveText('已追 0 部');
   await expect(panel.locator('.hoso-follow-empty')).toHaveText(EMPTY_COPY);
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[]');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[]');
 });
 
 test('[T11-FOLLOW-SYNC] 详情弹窗开关与首页/侧栏同步，取消后三处同时恢复', async ({ page }) => {
@@ -208,7 +216,9 @@ test('[T11-FOLLOW-SYNC] 详情弹窗开关与首页/侧栏同步，取消后三�
   await expect(rowBtn).toHaveAttribute('aria-pressed', 'false');
   await expect(panel.locator('.hoso-side-count')).toHaveText('已追 0 部');
   await expect(panel.locator('.hoso-follow-empty')).toHaveText(EMPTY_COPY);
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[]');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[]');
 
   // 弹窗内重新加入 → 右上角 .detail-close 关闭（底部 .detail-actions 不再有「关闭」按钮）
   await detailBtn.click();
@@ -242,7 +252,85 @@ test('[T11-FOLLOW-SYNC] 详情弹窗开关与首页/侧栏同步，取消后三�
   await expect(detailBtn).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('[T11-FOLLOW-PERSIST] 刷新页面后追番记录仍在（hoso-follows）；非法存储值不崩溃', async ({
+test('[T11-FOLLOW-PERSIST] 刷新页面后追番记录仍在（hoso-follows）；在线模式脏 localStorage 以服务端为准', async ({
+  page,
+}) => {
+  const body = readyBody();
+  const futureIndex = saturdayIndex(body, 810076);
+  const endedIndex = saturdayIndex(body, 810001);
+  await openFixed(page, FIXTURE_NOWS.ready, body);
+  const follows = await mockFollowsApi(page);
+
+  await rowFollow(page, futureIndex).click();
+  await rowFollow(page, endedIndex).click();
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[810001,810076]');
+  // 确保服务端已收到并同步两次切换后再刷新
+  await expect.poll(() => follows.getIds()).toEqual([810001, 810076]);
+  await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 2 部');
+
+  // 刷新后保留：服务端权威清单、首页按钮、侧栏计数与条目全部一致
+  await page.reload();
+  await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[810001,810076]');
+  await expect(rowFollow(page, futureIndex)).toHaveText('已追');
+  await expect(rowFollow(page, futureIndex)).toHaveAttribute('aria-pressed', 'true');
+  await expect(rowFollow(page, endedIndex)).toHaveText('已追');
+  await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 2 部');
+  await expect(followPanel(page).locator('.hoso-follow-list > li')).toHaveCount(2);
+
+  // 在线模式：服务端权威清单不被损坏的本地缓存覆盖，且本地镜像被修复回写
+  const invalidValues = [
+    '{bad-json',
+    '{"810076":true}',
+    '"810076"',
+    'null',
+    '[]',
+    '[0,-1,"810076",null,NaN,Infinity]',
+  ];
+  follows.reset([810001, 810076]);
+  await page.evaluate(() => {
+    window.localStorage.setItem('hoso-follows-imported-v1', '1');
+    window.localStorage.removeItem('hoso-follows-pending-v1');
+  });
+  for (const raw of invalidValues) {
+    await page.evaluate((value) => window.localStorage.setItem('hoso-follows', value), raw);
+    await page.reload();
+    await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
+    await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 2 部');
+    await expect(rowFollow(page, futureIndex)).toHaveText('已追');
+    await expect(rowFollow(page, endedIndex)).toHaveText('已追');
+    await expect
+      .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+      .toBe('[810001,810076]');
+  }
+
+  // 首次导入：flag 不存在且服务端为空时，只并集导入过滤后的合法正整数并去重
+  follows.reset([]);
+  await page.evaluate(() => {
+    window.localStorage.setItem('hoso-follows', '[0,-1,"810076",null,810076,810001]');
+    window.localStorage.removeItem('hoso-follows-imported-v1');
+    window.localStorage.removeItem('hoso-follows-pending-v1');
+  });
+  await page.reload();
+  await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
+  await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 2 部');
+  await expect(rowFollow(page, futureIndex)).toHaveText('已追');
+  await expect(rowFollow(page, endedIndex)).toHaveText('已追');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[810001,810076]');
+  await rowFollow(page, futureIndex).click();
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[810001]');
+  await expect.poll(() => follows.getIds()).toEqual([810001]);
+});
+
+test('[T11-FOLLOW-PERSIST-LOCAL] 旧版后端无追番接口（404）退化纯本地：非法存储值静默降级', async ({
   page,
 }) => {
   const body = readyBody();
@@ -250,22 +338,13 @@ test('[T11-FOLLOW-PERSIST] 刷新页面后追番记录仍在（hoso-follows）�
   const endedIndex = saturdayIndex(body, 810001);
   await openFixed(page, FIXTURE_NOWS.ready, body);
 
-  await rowFollow(page, futureIndex).click();
-  await rowFollow(page, endedIndex).click();
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[810001,810076]');
-  await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 2 部');
-
-  // 刷新后保留：本地清单、首页按钮、侧栏计数与条目全部一致
+  // 后注册覆盖 mockFollowsApi：模拟不支持 /api/follows 的旧版后端（useFollows 走 legacyLocal 纯本地）
+  await page.route('**/api/follows**', async (route) => {
+    await json(route, 404, { error: { code: 'not_found', message: '无追番接口' } });
+  });
   await page.reload();
   await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[810001,810076]');
-  await expect(rowFollow(page, futureIndex)).toHaveText('已追');
-  await expect(rowFollow(page, futureIndex)).toHaveAttribute('aria-pressed', 'true');
-  await expect(rowFollow(page, endedIndex)).toHaveText('已追');
-  await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 2 部');
-  await expect(followPanel(page).locator('.hoso-follow-list > li')).toHaveCount(2);
 
-  // 非法值逐项静默降级为空清单，不抛错、不污染 UI
   const invalidValues = [
     '{bad-json',
     '{"810076":true}',
@@ -275,7 +354,10 @@ test('[T11-FOLLOW-PERSIST] 刷新页面后追番记录仍在（hoso-follows）�
     '[0,-1,"810076",null,NaN,Infinity]',
   ];
   for (const raw of invalidValues) {
-    await page.evaluate((value) => window.localStorage.setItem('hoso-follows', value), raw);
+    await page.evaluate((value) => {
+      window.localStorage.setItem('hoso-follows', value);
+      window.localStorage.removeItem('hoso-follows-pending-v1');
+    }, raw);
     await page.reload();
     await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
     await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 0 部');
@@ -284,9 +366,10 @@ test('[T11-FOLLOW-PERSIST] 刷新页面后追番记录仍在（hoso-follows）�
   }
 
   // 混合合法/非法值：只保留正整数并去重；后续切换写回规范化数组
-  await page.evaluate(() =>
-    window.localStorage.setItem('hoso-follows', '[0,-1,"810076",null,810076,810001]'),
-  );
+  await page.evaluate(() => {
+    window.localStorage.setItem('hoso-follows', '[0,-1,"810076",null,810076,810001]');
+    window.localStorage.removeItem('hoso-follows-pending-v1');
+  });
   await page.reload();
   await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
   await expect(followPanel(page).locator('.hoso-side-count')).toHaveText('已追 2 部');
@@ -306,10 +389,15 @@ test('[T11-FOLLOW-NO-PENDING] 已追但本周无排期/全部已播排在末尾�
   const multiEnded = body.items.find((item) => item.mediaId === 810072)!;
   expect(body.items.filter((item) => item.mediaId === 810072)).toHaveLength(2);
   await openFixed(page, FIXTURE_NOWS.ready, body);
+  const follows = await mockFollowsApi(page);
 
-  await page.evaluate(() =>
-    window.localStorage.setItem('hoso-follows', JSON.stringify([810076, 810072, 999999, 810001])),
-  );
+  // 用 init script 在新文档任何业务脚本运行前播种，避免上一次挂载尚未结束的同步回写覆盖种子
+  await page.addInitScript(() => {
+    window.localStorage.setItem('hoso-follows', JSON.stringify([810076, 810072, 999999, 810001]));
+    window.localStorage.removeItem('hoso-follows-imported-v1');
+    window.localStorage.removeItem('hoso-follows-pending-v1');
+  });
+  follows.reset([]);
   await page.reload();
   await expect(page.locator('.hoso-app')).toHaveAttribute('data-ready', 'true');
 
@@ -337,20 +425,25 @@ test('[T11-FOLLOW-NO-PENDING] 已追但本周无排期/全部已播排在末尾�
   await fallbackCancel.click();
   await expect(panel.locator('.hoso-side-count')).toHaveText('已追 3 部');
   await expect(listItems).toHaveCount(3);
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe(
-    '[810001,810072,810076]',
-  );
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[810001,810072,810076]');
 
   // 全部已播（单播与一周多播去重）也可取消
   await listItems.nth(2).locator('.hoso-follow-cancel').click();
   await expect(panel.locator('.hoso-side-count')).toHaveText('已追 2 部');
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[810001,810076]');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[810001,810076]');
   await listItems.nth(1).locator('.hoso-follow-cancel').click();
   await expect(panel.locator('.hoso-side-count')).toHaveText('已追 1 部');
   await expect(listItems).toHaveCount(1);
   await expect(listItems.nth(0).locator('.hoso-follow-meta')).toHaveText('12.19 周六 19:30 / 第 2 话');
   await expect(rowFollow(page, futureIndex)).toHaveText('已追');
-  expect(await page.evaluate(() => window.localStorage.getItem('hoso-follows'))).toBe('[810076]');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('hoso-follows')))
+    .toBe('[810076]');
+  await expect.poll(() => follows.getIds()).toEqual([810076]);
 });
 
 test('[T11-FOLLOW-A11Y] 390/720/1440 无横向溢出、按钮 ≥44px、.sched-row 内不嵌套 button、键盘可操作', async ({

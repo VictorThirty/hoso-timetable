@@ -153,6 +153,8 @@ test('默认 127.0.0.1:8787 与平台默认数据目录', (t) => {
   assert.equal(win.host, '127.0.0.1');
   assert.equal(win.port, 8787);
   assert.equal(win.dataDir, path.join(localAppData, 'HosoTimetable'));
+  assert.equal(win.dbPath, path.join(localAppData, 'HosoTimetable', 'data', 'hoso.sqlite'));
+  assert.equal(win.localSyncCorsEnabled, true);
   assert.equal(win.devApi, false);
   assert.equal(win.adminToken, '');
   assert.equal(win.proxyUrl, '');
@@ -420,4 +422,64 @@ test('云平台部署适配：PORT 回退与外部域名 Host 白名单', (t) =>
       }),
     ConfigError,
   );
+});
+
+test('dbPath 配置优先级、default 特殊值与临时 dataDir 隔离', (t) => {
+  const tmp = makeTempDir(t);
+  const localAppData = makeTempDir(t, 'hoso-fake-lad-');
+  const customDir = makeTempDir(t, 'hoso-custom-dir-');
+
+  const byDefault = loadConfig({ argv: ['--data-dir', customDir], env: {}, warn: () => {} });
+  assert.equal(byDefault.dbPath, path.resolve(customDir, 'data', 'hoso.sqlite'));
+
+  const viaEnv = loadConfig({
+    argv: ['--data-dir', customDir],
+    env: { HOSO_DB_PATH: path.join(tmp, 'env.sqlite') },
+    warn: () => {},
+  });
+  assert.equal(viaEnv.dbPath, path.join(tmp, 'env.sqlite'));
+
+  const viaCli = loadConfig({
+    argv: ['--data-dir', customDir, '--db-path', path.join(tmp, 'cli.sqlite')],
+    env: { HOSO_DB_PATH: path.join(tmp, 'env.sqlite') },
+    warn: () => {},
+  });
+  assert.equal(viaCli.dbPath, path.join(tmp, 'cli.sqlite'));
+
+  const devShared = loadConfig({
+    argv: ['--data-dir', path.join(tmp, '.dev-data'), '--db-path', 'default'],
+    env: { LOCALAPPDATA: localAppData },
+    platform: 'win32',
+    warn: () => {},
+  });
+  assert.equal(
+    devShared.dbPath,
+    path.join(localAppData, 'HosoTimetable', 'data', 'hoso.sqlite'),
+  );
+  assert.equal(devShared.localSyncCorsEnabled, true);
+
+  assert.throws(
+    () => loadConfig({ argv: ['--db-path'], env: {}, warn: () => {} }),
+    ConfigError,
+  );
+
+  const nonLoopback = loadConfig({
+    argv: ['--data-dir', customDir, '--host', '0.0.0.0'],
+    env: { HOSO_ADMIN_TOKEN: 'tok' },
+    warn: () => {},
+  });
+  assert.equal(nonLoopback.localSyncCorsEnabled, false);
+
+  const warnKeys = [];
+  loadConfig({
+    argv: ['--data-dir', customDir],
+    env: {},
+    fsImpl: {
+      readFileSync() {
+        return JSON.stringify({ dbPath: path.join(tmp, 'evil.sqlite') });
+      },
+    },
+    warn: (m) => warnKeys.push(m),
+  });
+  assert.equal(warnKeys.length, 1);
 });

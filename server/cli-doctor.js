@@ -24,7 +24,7 @@ import { readBangumiVersion } from './providers/bangumi-data.js';
 import { APP_VERSION } from './runtime.js';
 import { HEALTH_APP_ID, probeHealth } from './cli-refresh.js';
 
-const MIN_NODE_VERSION = [20, 19, 0];
+const MIN_NODE_VERSION = [22, 13, 0];
 const MIN_FREE_BYTES = 250 * 1024 * 1024;
 const CLOCK_SKEW_WARN_MS = 300_000;
 const PROBE_TIMEOUT_MS = 15_000;
@@ -233,9 +233,9 @@ export async function runDoctor(config, deps = {}) {
   const nodeVersion = deps.nodeVersion ?? process.versions.node;
   const nodeParts = parseVersion(String(nodeVersion));
   if (versionAtLeast(nodeParts, MIN_NODE_VERSION)) {
-    add('node', 'OK', `Node.js ${nodeVersion}（要求 >= 20.19）。`);
+    add('node', 'OK', `Node.js ${nodeVersion}（要求 >= 22.13）。`);
   } else {
-    add('node', 'FAIL', `Node.js ${nodeVersion} 版本过低（要求 >= 20.19）。`, '升级 Node.js 到 20.19 或更高版本。');
+    add('node', 'FAIL', `Node.js ${nodeVersion} 版本过低（要求 >= 22.13）。`, '升级 Node.js 到 22.13 或更高版本。');
   }
 
   // 2) 项目路径

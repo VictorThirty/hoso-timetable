@@ -9,8 +9,8 @@
 | 运行形态 | 真实的 Node.js Express 后端 + 前端 `dist/` | 纯静态单文件快照（`番剧时间表.html` 作为 `index.html`） |
 | 数据更新 | 服务端每天 04:00 自动刷新 + 页面「更新数据」手动刷新（需管理口令） | 由 GitHub Actions 拉取最新数据并重新生成静态快照，默认每天北京时间 04:17 更新一次 |
 | 冷启动 / 可用性 | 15 分钟无 HTTP 流量会休眠，再次访问唤醒约需 30 至 60 秒（Render 免费档规则） | 永不休眠，直接由 CDN 返回静态页面 |
-| 数据持久性 | 容器磁盘为临时文件系统，重启或重新部署后缓存文件可能丢失；但已验证服务冷启动会自动从上游拉取补齐，不影响最终可用性 | 数据直接内嵌在 HTML 里，不存在数据丢失问题 |
-| 追番记录 | 存浏览器 `localStorage` | 同样存浏览器 `localStorage` |
+| 数据持久性 | 业务数据存 `<DATA_DIR>/data/hoso.sqlite`（SQLite）；容器磁盘为临时文件系统，重启或重新部署后库文件可能丢失（追番也会随之重置）；排期缓存丢失会冷启动自动拉取补齐 | 数据内嵌在 HTML 里；本机浏览器打开时优先连访问者自己电脑的 `127.0.0.1:8787` 读 SQLite |
+| 追番记录 | 存 Render 实例自己的 SQLite（与本机库不互通，重部署可能丢失；跨源 CORS 在非回环监听下关闭） | 在本机浏览器上打开时读写本机 `127.0.0.1:8787` 的 SQLite，与本机其它入口同步；手机/他人电脑打开时连的是访客自己的本机服务（无服务则离线暂存各自浏览器队列） |
 | 国内访问情况 | `*.onrender.com` 一般可国内直连，偶尔偏慢；管理后台 `render.com` 有时需要代理 | `*.github.io` 在部分国内网络下存在 DNS 污染或访问不稳定；`github.com` 网页和 git 操作国内直连时快时慢，不稳定时可用 Watt Toolkit 等 GitHub 加速工具或代理 |
 | 额外账号要求 | 需要 Render 账号（可用 GitHub 一键授权登录） | 只需要现有的 GitHub 账号 |
 
@@ -185,7 +185,7 @@ curl -X POST -H "Authorization: Bearer <你的GitHubToken>" \
 - **定时更新**：`.github/workflows/pages.yml` 默认在 UTC 20:17（北京时间次日 04:17）执行，每次从 AniList 和 bangumi-data 拉最新排期、重新构建快照并发布。想改频率就改文件里的 `cron`（Actions cron 用 UTC 时区）。
 - **GitHub Actions 定时任务休眠规则**：GitHub 官方规定，公开仓库若连续 60 天没有任何活动，定时触发的 workflow 会被自动暂停。若发现每天快照不再更新，到 Actions 页面对该工作流重新启用或手动点一次 Run workflow 即可恢复。
 - **手动立刻刷新数据**：Actions 页面手动 Run workflow 一次，约 1 至 2 分钟后网页快照即更新。
-- **没有服务端**：离线快照没有实时刷新按钮，改代码不会触发后端重启（也没有后端）。追番清单保存在访问者各自浏览器的 `localStorage['hoso-follows']` 里，换浏览器或设备不互通。
+- **Pages 本身没有服务端**：离线快照不显示「更新数据」按钮，跨源调用 `/api/refresh` 也会被后端拒绝。在本机浏览器中打开 Pages 时，页面会优先尝试连接本机 `http://127.0.0.1:8787`（服务端已带齐 CORS 与 `Access-Control-Allow-Private-Network: true`）。注意本机 Edge 实测的 **Local Network Access（本地网络访问）权限**默认拦截公网 `https` 源访问回环地址，首次打开 Pages 时需在地址栏左侧网站设置/权限中把「本地网络访问」设为「允许」（本地 `file://` HTML、`8787`、`5173` 不需要此授权）。连上后，排期读取本机 SQLite 最新数据，追番与本机 `8787`、dev `5173`、本地 HTML 共享同一份并实时同步；未授权或后端没开时自动回退到内嵌/缓存排期，追番改动暂存 localStorage 队列，等权限允许且服务恢复后自动合并。换手机或其它电脑访问 Pages 时，它访问的是那台设备自己的 `127.0.0.1`，不会写入部署者电脑或 Render 的库。Pages 工作流的 `npm run refresh` 与 `build:standalone` 在 runner 中只通过 `HOSO_DATA_DIR=.pages-data` 读写该目录下的 `hoso.sqlite`，不依赖旧 `schedule.json`。
 - **单文件体积**：当前快照 HTML 约 7.33 MB（主要是内嵌字体和快照 JSON），GitHub Pages 完全支持，但首次打开加载几秒属于正常现象。
 
 ## 5. 本次本地可行性验证记录（2026-12-24 实测）

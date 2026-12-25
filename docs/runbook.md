@@ -10,26 +10,26 @@
 | 页面“暂时拿不到排期” | `npm run doctor` 看 AniList 连通/代理/时钟；查 `server.log` 的 `errorCode/runId` | 恢复网络/代理或等待退避；点击唯一“重试”按钮（先重新 GET 本地排期，仍失败再触发一次刷新 POST）；不可达时用 `HOSO_HTTPS_PROXY` | 刷新成功或 GET 200 |
 | 黄旗“自动刷新暂未成功” | 看 `lastError`、`server.log` 中 `refresh.failure`；doctor 查限流/超时 | 网络恢复后命令栏更新；检查系统时间偏差；持续 429 时等一个窗口 | 新 `generatedAt`、成功 toast |
 | 周一/跨季仍显示上周旧数据 | health 的 `cache.weekStartDate`、`isStale`；日志是否有 `schedule.due` 和失败 | 若看门狗未跑：查任务/看门狗日志；手动“更新数据”；必要时重装 | `meta.weekStartDate` 为当前周一，`isStale=false` |
-| 04:00 没自动更新但 04:30 后恢复 | 电脑可能休眠/关机；看 `server.log` 启动/补刷记录 | 无需处理，唤醒/启动后看门狗应补刷；若未补刷，确认看门狗任务与 `status.json` 退避是否到上限 | 日志出现补刷成功 |
-| 缓存损坏（health 无数据） | 看 `logs/server.log` 的 `cache.corrupt` 与 `schedule.corrupt-*` | 服务会自动重刷；失败按上条处理；不要手动改 JSON | 新的 `schedule.json` 通过校验，隐藏 error |
+| 04:00 没自动更新但 04:30 后恢复 | 电脑可能休眠/关机；看 `server.log` 启动/补刷记录与 SQLite `refresh_status` 表 | 无需处理，唤醒/启动后看门狗应补刷；若未补刷，确认看门狗任务与 `refresh_status` 退避是否到上限（旧 `status.json` 已停用） | 日志出现补刷成功 |
+| 缓存损坏（health 无数据） | 看 `logs/server.log` 的 `cache.corrupt`（SQLite 行损坏返回 corrupt 不删行） | 服务会自动重刷覆盖修复；失败按上条处理；不要手动改库 | 重刷后 `loadCache` 恢复 ok，隐藏 error |
 | 端口 8787 被占用 | `npm run doctor` 显示占用 PID/进程名 | 停占用程序，或改 `<DATA_DIR>/config.json` 的 `port` 后重新安装服务 | health 在新端口返回 200 |
 | 登录后服务没起 / 计划任务报错 | `Get-ScheduledTask HosoTimetable`、`Get-ScheduledTaskInfo`；`install-state.json.mode`；`logs/install.log` | 重新 `npm run service:install`；若回退启动文件夹，检查 `shell:startup` 的 `.lnk` 与 VBS 是否被安全软件拦截 | 任务 Running 或看门狗拉起；health 200 |
 | 升级失败 | 查看 `install.log` 最后失败步骤；`dist.prev`/旧启动器是否恢复；旧服务是否在跑 | 修复后重跑 `npm run service:install`；手动恢复：把 `dist.prev` 改回 `dist` 并按旧 `install-state.json` 启动 | 旧/新版本 health 正常 |
 | 卸载后仍有进程/自启 | `npm run service:status`；任务计划程序；启动文件夹 | 再跑一次 `npm run service:uninstall`（默认保留数据，不加任何清除选项），再按「卸载与残留处理」逐项手动核对任务、启动项、端口与残留进程；结束残留前先确认命令行路径，绝不为清残留删除数据目录 | 任务/快捷方式/端口全部消失，`data/`、`cache/`、`logs/`、`runtime/` 仍保留 |
 | 页面中文名多为原名 | 查 `meta.sources.bangumiData.mode` 与 unmatched；doctor 看 jsDelivr | 会自动用本地快照；检查 `node_modules/bangumi-data` 是否完整、重新安装 | mode 非 `none`，中文命中恢复 |
-| 搜索不到本季已完结/本周无排期作品 | 确认常驻服务已加载含目录的新代码（health 的 `version` 与 `npm run service:status`），以及 `<DATA_DIR>/data/schedule.json` 是否含顶层 `catalog`；搜索眉标应为 `// SEARCH` | 先 `npm run service:stop && npm run service:start`（或 `npm run service:install`）重启常驻服务加载新代码，再 `npm run refresh` 重建含目录的缓存，最后 `unset HOSO_DATA_DIR && npm run build:standalone`（PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）；目录查询失败会整轮失败并保留旧缓存，按网络/AniList 限流排查 | 搜索命中目录分组「本周无排期（M 部）」，无 `catalog` 旧缓存仍零报错 |
+| 搜索不到本季已完结/本周无排期作品 | 确认常驻服务已加载含目录的新代码（health 的 `version` 与 `npm run service:status`），以及 SQLite `catalog_items` 表是否非空（旧 `<DATA_DIR>/data/schedule.json` 只是迁移前备份）；搜索眉标应为 `// SEARCH` | 先 `npm run service:stop && npm run service:start`（或 `npm run service:install`）重启常驻服务加载新代码，再 `npm run refresh` 重建含目录的 SQLite 数据，最后 `unset HOSO_DATA_DIR && npm run build:standalone`（PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）；目录查询失败会整轮失败并保留旧缓存，按网络/AniList 限流排查 | 搜索命中目录分组「本周无排期（M 部）」，无 `catalog` 旧缓存仍零报错 |
 | 更新按钮一直忙碌 | health `refreshing` 与 `lastAttempt`；日志是否有锁/挂死 | 等 55 秒；挂死由看门狗 90 秒检测重启；或 `npm run refresh` 看错误 | 请求返回 200 或可读错误 |
 
 说明：手动 `POST /api/refresh` 成功后有 10 秒冷却（失败也冷却，返回 429 与 `Retry-After`）；自动刷新、看门狗与 CLI 不受手动冷却限制。整轮刷新硬上限 55 秒，单请求超时 15 秒，最多 3 次尝试并带退避与抖动；AniList 限流（429）会按 `Retry-After` 等待，本机时钟偏差超过 5 分钟只告警不擅自改系统时间。代理设置用 `HOSO_HTTPS_PROXY`，诊断只报告“代理：已启用/未启用”，不写代理 URL 或明文凭据。
 
 ## 双击离线快照（番剧时间表.html）
 
-项目根目录的 `番剧时间表.html` 是单文件离线快照。双击打开即可查看，不需要服务、不需要联网；JS、CSS、字体、底纹、图标与排期数据都已内联。它是生成物，不提交到仓库。后台服务每次刷新成功后会自动把新数据写回这个文件；写入失败只记 `standalone_snapshot_failed` 警告，不影响刷新本身。
+项目根目录的 `番剧时间表.html` 是单文件快照：JS、CSS、字体、底纹、图标与一份兜底排期数据全部内联。双击打开时它会优先请求 `http://127.0.0.1:8787` 从本机 SQLite 读取实时排期（2.5 秒超时），连不上后端才回退到浏览器排期缓存或内嵌快照，因此后端停机时也能离线浏览。它是生成物，不提交到仓库。后台服务每次刷新成功后会自动把新数据写回这个文件的内嵌兜底；写入失败只记 `standalone_snapshot_failed` 警告，不影响刷新本身。构建脚本 `build-standalone.mjs` 也从 SQLite 读取数据（可用 `--data-dir`、`--db-path` 或 `HOSO_DATA_DIR` 指定）。
 
 | 现象 | 排查 | 处置 | 验证 |
 | --- | --- | --- | --- |
-| 双击 HTML 后仍是空白 | 确认打开的是 `番剧时间表.html` 而不是源码 `index.html`；用记事本搜索 `__HOSO_DATA_BEGIN__` | 运行 `npm run build:standalone` 重新生成；先确保 `<DATA_DIR>/data/schedule.json` 存在，否则先 `npm run refresh` | 页面显示本周标题与排期列表 |
-| 快照数据比在线版旧 | 看 `<DATA_DIR>/data/status.json` 的 `lastSuccessAt` 与 HTML 内 `meta.generatedAt`；`logs/server.log` 是否有 `standalone_snapshot_failed` | 在线版点“更新数据”或跑 `npm run refresh`；若服务在跑仍不更新，手动 `npm run build:standalone` | 两处 `generatedAt` 一致 |
+| 双击 HTML 后仍是空白 | 确认打开的是 `番剧时间表.html` 而不是源码 `index.html`；用记事本搜索 `__HOSO_DATA_BEGIN__` | 运行 `npm run build:standalone` 重新生成；先确认 `<DATA_DIR>/data/hoso.sqlite` 中有排期数据，否则先 `npm run refresh` | 页面显示本周标题与排期列表 |
+| 快照数据比在线版旧 | 看 SQLite `refresh_status` 表的 `last_success_at` 与页面实际来源（在线 200 还是内嵌快照）；`logs/server.log` 是否有 `standalone_snapshot_failed`；确认后端 8787 是否在运行 | 在线版点“更新数据”或跑 `npm run refresh`；若 8787 未运行，静态页会退回内嵌旧快照，拉起后端后重新打开页面即可 | 页面读到 SQLite 最新 `generatedAt` |
 | 离线快照没有封面 | 封面来自 AniList，离线时无法加载 | 联网后重新生成快照；占位纹属于正常降级 | 有网络时封面正常显示 |
 | 快照页面里没有“更新数据”按钮 | 快照模式没有后端，属预期行为 | 到 `http://127.0.0.1:8787` 使用在线版 | 在线版按钮可见 |
 | 离线快照详情里中文简介还是英文 | 内嵌数据缺 `descriptionZh` 或简介库未收录该 `mediaId` | 按「中文简介与每季补译」补库、刷新缓存并重建 standalone | `npm run descriptions:check` 覆盖 100%，HTML 内嵌数据每条有 `descriptionZh` |
@@ -47,12 +47,16 @@
 - **旧缓存兼容**：`schemaVersion` 保持 `1`，无 `catalog` 的旧响应/旧缓存合法；前端一律 `data.catalog ?? []` 兜底，按日列表正常、搜索退化为仅本周、页面零报错，等待下一次刷新自动补齐目录。
 - **合并部署顺序（不可逆）**：合并含当季目录的代码后，常驻 Windows 服务仍运行旧版 `server/runtime.js`（本次 diff 未升级 `package.json` 版本号，diff 无版本升级触发），下一次 04:00 自动刷新会按旧代码重写 `data/schedule.json` 并丢弃 CLI 刚生成的 `catalog`，导致已安装用户「搜索目录时有时无」。必须严格按 `npm run service:stop && npm run service:start`（或 `npm run service:install`）加载新代码 → `npm run refresh` 生成含目录的缓存 → `unset HOSO_DATA_DIR && npm run build:standalone` 重建离线单文件的顺序执行（PowerShell 清除环境变量用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）。顺序不可逆：未重启服务就先 `npm run refresh`，旧服务在下次 04:00 仍会用旧代码覆盖并抹掉 `catalog`；旧代码未加载前重建 standalone 也只能内嵌无目录的旧快照。
 
-记录仅保存在当前浏览器的 `localStorage['hoso-follows']`（正整数 `mediaId` 去重数组的 JSON，例如 `[810001,810076]`），不上传服务端、不在 `<DATA_DIR>` 内，也不随排期缓存备份。双击离线快照 `番剧时间表.html` 同样支持追番与取消，记录遵循浏览器对 `file://` 本地文件的存储策略；清空站点数据、换浏览器或换设备会丢失。存储不可用（被禁用、隐私模式或读写抛错）时静默降级为仅内存态，本次会话仍可切换但不持久化；值损坏（非 JSON、非数组或含非法元素）时视作空清单，下次切换写回规范化数组，不影响页面浏览。
+追番记录的权威存储是本机 SQLite `<DATA_DIR>/data/hoso.sqlite` 的 `follows` 表，随 `data/` 目录一起备份。本机 `8787` 在线页、Vite 开发页 `5173`（经 8788 共用默认 SQLite）、双击 `番剧时间表.html`（`file://`）以及本机浏览器打开的 GitHub Pages 都通过后端 `/api/follows` 读写这份清单。首次连接时各浏览器把旧 `localStorage['hoso-follows']` 以并集只增导入并写入 `'hoso-follows-imported-v1'` 标记；此后 localStorage 只作镜像缓存与离线待同步队列 `'hoso-follows-pending-v1'`，在线时后端权威列表会修复损坏的本地镜像。只有所有 localStorage 读写都失败（隐私模式/禁用）时才退化为仅内存态。换电脑、手机访问 Pages 不会同步到这台电脑。
+
+受控跨源规则（仅回环监听启用）：白名单 Origin 为 `http://localhost:5173`、`http://127.0.0.1:5173`、`https://victorthirty.github.io` 和 `'null'`（`file://`）。跨源写追番必须带自定义头 `X-Hoso-Local-Client: 1`（强制触发 CORS 预检）；预检返回 `Access-Control-Allow-Private-Network: true` 以支持 Pages 到回环地址的 PNA。`/api/refresh` 不开放跨源，`Authorization` 也不允许跨源携带。已知残余风险：恶意网页里的沙箱 iframe 同样能产生 `Origin: null` 并自设公开自定义头，因此无法把 `file://` 本地页与沙箱 iframe 在协议层完全区分；纵深防御将该风险限制为仅能读写本机非敏感追番 ID，不能触发刷新或读取本地文件。
 
 | 现象 | 排查 | 处置 | 验证 |
 | --- | --- | --- | --- |
-| 刷新后追番记录消失 | 检查是否清理过站点数据、换了浏览器或隐私模式；DevTools 查看 `localStorage['hoso-follows']` | 重新点击「追番」；需要跨设备同步时手动重新标记 | 侧栏「已追 N 部」与行尾「已追」一致 |
-| 在线版与离线 HTML 的追番清单不同 | 两者是按来源（端口/`file://`）隔离的浏览器本地存储 | 分别在两个页面各自标记 | 两处各自显示正确的「已追 N 部」 |
+| 追番在 A 入口有、在 B 入口没有（尤其是 Pages） | 查 B 是否连上了后端：DevTools Network 看 `/api/follows` 是否 200。若 Pages 控制台报 `Permission was denied for this request to access the loopback address space`，是 Edge 的 Local Network Access（本地网络访问）权限默认拦截公网源访问回环地址；`file://` 页不受此限制。其它连接拒绝则查本机 8787 是否在跑 | 在 Edge 地址栏左侧网站设置图标中把「本地网络访问」设为「允许」或刷新页面后允许权限请求；若是后端停机，启动本机服务。未授权期间离线队列会自动保留，授权/恢复后自动重放合并 | 5 秒内 B 与 A 的「已追 N 部」一致，SQLite `follows` 表一致 |
+| dev 页（5173/8788）与 8787 数据不同步 | 确认 dev 进程启动参数带 `--db-path default`，或显式 `--db-path` 指向与 8787 相同的 `data/hoso.sqlite`；确认两边都已重启加载新代码 | 重启 `npm run dev` 与常驻服务；用 SQLite 文件路径核对两边打开的是同一文件 | 两边 `/api/follows` 返回同一 `revision` 与 `mediaIds` |
+| Pages 或本地 HTML 显示旧排期 | 后端未运行时静态页回退到缓存/内嵌快照属预期；若后端在跑却仍旧，看 2.5 秒超时是否触发或 `/api/schedule` 是否 503 | 拉起后端并确认 `/api/health` 的 `cache.state` 为 `ok` | 静态页展示在线数据，刷新按钮仍隐藏 |
+| 旧进程仍写旧 JSON 不更新 SQLite | 8787 或 8788 是升级前启动的旧进程，内存里还是文件 storage | 执行 `npm run service:stop && npm run service:start`（dev 同时重启 `npm run dev`） | 重启后新数据写入 `hoso.sqlite`，旧 `data/schedule.json` mtime 不变 |
 
 ## 中文简介与每季补译
 
@@ -161,7 +165,7 @@ Get-Content "$env:LOCALAPPDATA\HosoTimetable\logs\watchdog.log" -Tail 40
 
 | 检查项 | 含义 | 常见建议 |
 | --- | --- | --- |
-| `node` | Node.js 版本是否 ≥20.19 | 升级 Node.js |
+| `node` | Node.js 版本是否 ≥22.13 | 升级 Node.js |
 | `projectRoot` | 项目路径是否存在 | 检查安装目录 |
 | `dist` | `dist/index.html` 是否存在 | 先 `npm run build`；`--dev-api` 模式由 Vite 提供前端，仅告警 |
 | `service` | 两个计划任务或启动项快捷方式是否存在 | 重新 `npm run service:install` |
@@ -193,11 +197,11 @@ Get-Content "$env:LOCALAPPDATA\HosoTimetable\logs\watchdog.log" -Tail 40
 
 ## 重置缓存与数据恢复
 
-1. `npm run service:stop`（或 `npm run service:uninstall`，不要带 `-PurgeData`）。
-2. 备份 `<DATA_DIR>/data/`；删除 `data/schedule.json` 即完成重置，服务启动或 `npm run refresh` 会按 `shared/schedule.schema.json` 自动重建。
-3. 若只想重建中文名数据，可删除 `<DATA_DIR>/cache/` 下的 bangumi-data 快照缓存，服务会回退到 `node_modules/bangumi-data` 本地快照。
-4. `schedule.corrupt-*` 是隔离文件，不会自动删除；确认不需要后自行清理。
-5. 启动 `npm start` 或 `npm run service:install`，用 `/api/health` 与页面确认 `cache.state` 正常、`generatedAt` 为新值。
+1. 先 `npm run service:stop`，并停掉正在运行的 `npm run dev`（确保所有打开同一 SQLite 的进程都已退出）。
+2. 备份整个 `<DATA_DIR>/data/` 目录（包含 `hoso.sqlite`、`hoso.sqlite-wal`、`hoso.sqlite-shm`；只复制 `.sqlite` 会漏掉 WAL 中未落盘的事务）。旧 `data/schedule.json` 与 `schedule.corrupt-*` 是升级前遗留的只读历史文件，运行时不再读取或生成。
+3. **整库重置会同时删除追番**：只有明确连追番一起重置时才删除 `data/hoso.sqlite`（及 `-wal`/`-shm`），服务启动或 `npm run refresh` 会重建空库，但追番无法恢复。只想重置排期、保留追番时，停服后用 `node:sqlite` 在单个事务里执行 `DELETE FROM schedule_items; DELETE FROM catalog_items; DELETE FROM schedule_snapshot;`（`app_meta` 的 `legacy_json_migrated_v1` 标记保持不变，因此不会把旧 JSON 备份重新导入），切勿直接删库文件。
+4. 若只想重建中文名数据，可删除 `<DATA_DIR>/cache/` 下的 bangumi-data 原始快照缓存，服务会回退到 `node_modules/bangumi-data` 本地快照。
+5. 启动 `npm start` 或 `npm run service:install` 并执行 `npm run refresh`，用 `/api/health` 与页面确认 `cache.state` 正常、`generatedAt` 为新值，且原追番数量未丢。
 
 ## 卸载与残留处理
 
@@ -217,4 +221,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/uninstall-window
 
 ## 数据核对
 
-需要核对真实数据时运行 `npm run refresh`，然后读取 `<DATA_DIR>/data/schedule.json` 独立重算：`items.length === meta.weekTotal === sum(meta.dayCounts)`、`weekMediaTotal` 与本周不同 `mediaId` 数一致（不含 `catalog`）、`airingAt` 全落在 `[meta.weekStart, meta.weekEnd)`、中文标题命中数与 `meta.sources.bangumiData` 的 `idHits`/`titleHits`/`unmatched` 一致、`seasonTotal` 与当季分页去重结果一致；若存在顶层 `catalog`，核对每条只含作品级字段（无 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`）且按 `mediaId` 去重，中文标题/简介覆盖以 `items + catalog ?? []` 去重集合为准。测试数据夹具不参与这些核对。
+需要核对真实数据时运行 `npm run refresh`，然后调用 `GET http://127.0.0.1:8787/api/schedule` 或只读查询 `<DATA_DIR>/data/hoso.sqlite`（`schedule_snapshot` 的 `meta_json` 与 `schedule_items`、`catalog_items` 表；可先用 `npm run refresh` 停服态或在线接口避免 WAL 锁干扰）独立重算：`items.length === meta.weekTotal === sum(meta.dayCounts)`、`weekMediaTotal` 与本周不同 `mediaId` 数一致（不含 `catalog`）、`airingAt` 全落在 `[meta.weekStart, meta.weekEnd)`、中文标题命中数与 `meta.sources.bangumiData` 的 `idHits`/`titleHits`/`unmatched` 一致、`seasonTotal` 与当季分页去重结果一致；若存在顶层 `catalog`，核对每条只含作品级字段（无 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`）且按 `mediaId` 去重，中文标题/简介覆盖以 `items + catalog ?? []` 去重集合为准。测试数据夹具不参与这些核对。

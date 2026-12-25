@@ -2,11 +2,11 @@
  * 非中文标题覆盖率检查：对比当季目录缓存与本地中文标题库，输出覆盖率、缺失列表、来源分布与库校验错误。
  *
  * 用法：
- *   node scripts/check-titles.mjs [--schedule <schedule.json>] [--library <titles-zh.json>]
- *   （或 npm run titles:check）
+ *   node scripts/check-titles.mjs [--data-dir <dir>] [--db-path <hoso.sqlite>] [--library <titles-zh.json>]
+ *   （或 npm run titles:check；旧 JSON 调试可加 --schedule <schedule.json>）
  *
  * 默认路径：
- * - schedule：<HOSO_DATA_DIR 或 %LOCALAPPDATA%/HosoTimetable>/data/schedule.json（与 build-standalone.mjs 一致）
+ * - schedule：SQLite <HOSO_DATA_DIR 或 %LOCALAPPDATA%/HosoTimetable>/data/hoso.sqlite
  * - library：server/data/titles-zh.json
  *
  * 覆盖率语义（N / M）：分母 M = 当季目录（items + catalog ?? []，按 mediaId 去重）
@@ -17,8 +17,8 @@
  */
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { DESCRIPTION_SOURCE_LABELS } from '../shared/descriptions.js';
 import { mergeSeasonEntries } from '../server/lib/season-entries.js';
@@ -28,44 +28,37 @@ import {
   isNonChineseTitle,
   parseTitleLibrary,
 } from '../server/lib/titles.js';
-
-function defaultDataDir() {
-  if (process.env.HOSO_DATA_DIR) return path.resolve(process.env.HOSO_DATA_DIR);
-  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  return path.join(local, 'HosoTimetable');
-}
+import { readScheduleDoc } from './build-standalone.mjs';
 
 function usage() {
   return [
-    '用法：node scripts/check-titles.mjs [--schedule <path>] [--library <path>]',
-    '  --schedule  排期缓存路径（默认 <dataDir>/data/schedule.json）',
-    '  --library   中文标题库路径（默认 server/data/titles-zh.json）',
+    '用法：node scripts/check-titles.mjs [--data-dir <dir>] [--db-path <hoso.sqlite>] [--schedule <path>] [--library <path>]',
+    '  --data-dir   数据目录（默认 HOSO_DATA_DIR 或 %LOCALAPPDATA%/HosoTimetable）',
+    '  --db-path    SQLite 数据库路径（默认 <dataDir>/data/hoso.sqlite）',
+    '  --schedule   旧版 JSON 排期文件（显式指定时跳过 SQLite，仅供调试）',
+    '  --library    中文标题库路径（默认 server/data/titles-zh.json）',
   ].join('\n');
 }
 
 function parseArgs(argv) {
-  const args = { schedule: null, library: null, help: false };
+  const args = { schedule: null, library: null, dataDir: null, dbPath: null, help: false };
+  const flags = ['--schedule', '--library', '--data-dir', '--db-path'];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
       args.help = true;
       continue;
     }
-    if (arg === '--schedule' || arg === '--library') {
-      const value = argv[i + 1];
+    const eq = arg.indexOf('=');
+    const name = eq !== -1 && arg.startsWith('--') ? arg.slice(0, eq) : arg;
+    if (flags.includes(name)) {
+      let value = eq !== -1 ? arg.slice(eq + 1) : argv[i + 1];
+      if (eq === -1) i += 1;
       if (typeof value !== 'string' || value === '' || value.startsWith('--')) {
-        throw new Error(`参数 ${arg} 需要一个路径`);
+        throw new Error(`参数 ${name} 需要一个路径`);
       }
-      args[arg.slice(2)] = value;
-      i += 1;
-      continue;
-    }
-    if (arg.startsWith('--schedule=')) {
-      args.schedule = arg.slice('--schedule='.length);
-      continue;
-    }
-    if (arg.startsWith('--library=')) {
-      args.library = arg.slice('--library='.length);
+      const key = name.slice(2).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      args[key] = value;
       continue;
     }
     throw new Error(`未知参数：${arg}\n${usage()}`);
@@ -107,24 +100,29 @@ function summarizeSourceDistribution(coveredMediaIds, entries) {
   return `来源分布：${parts.join(' / ')}`;
 }
 
-function main(argv) {
+export async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) {
     console.log(usage());
     return 0;
   }
 
-  const schedulePath = args.schedule
-    ? path.resolve(args.schedule)
-    : path.join(defaultDataDir(), 'data', 'schedule.json');
   const libraryPath = args.library ? path.resolve(args.library) : TITLE_LIBRARY_PATH;
 
-  // 1) 排期缓存（必须含 items 数组；catalog 可选）
+  // 1) 排期缓存：默认读 SQLite，--schedule 显式指定时读旧 JSON
   let doc;
   try {
-    doc = readJsonFile(schedulePath, '排期缓存');
-    if (!doc || typeof doc !== 'object' || !Array.isArray(doc.items)) {
-      throw new Error(`排期缓存缺少 items 数组：${schedulePath}`);
+    if (args.schedule) {
+      const schedulePath = path.resolve(args.schedule);
+      doc = readJsonFile(schedulePath, '排期缓存');
+      if (!doc || typeof doc !== 'object' || !Array.isArray(doc.items)) {
+        throw new Error(`排期缓存缺少 items 数组：${schedulePath}`);
+      }
+    } else {
+      doc = await readScheduleDoc({
+        dataDir: args.dataDir ? path.resolve(args.dataDir) : undefined,
+        dbPath: args.dbPath ?? undefined,
+      });
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
@@ -182,9 +180,14 @@ function main(argv) {
   return missing.length === 0 && errors.length === 0 ? 0 : 1;
 }
 
-try {
-  process.exitCode = main(process.argv.slice(2));
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    },
+  );
 }

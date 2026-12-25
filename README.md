@@ -6,9 +6,9 @@
 
 ## 环境与前提
 
-- Windows 10/11，Node.js 20.19 或更高（`node --version` 确认）。
+- Windows 10/11，Node.js 22.13 或更高（`node --version` 确认；服务端使用内置 `node:sqlite`）。
 - 首次需要联网安装依赖和准备首份缓存；此后断网可用旧缓存浏览。
-- 只在本机使用：默认 `127.0.0.1:8787`，不监听局域网或公网，不提供 CORS。
+- 只在本机使用：默认 `127.0.0.1:8787`，不监听局域网或公网。仅在回环监听时对受控来源（本机 Vite 开发页、GitHub Pages 域名、`file://`）开放只读排期与追番/心跳接口的受控跨源访问（含私网预检 PNA）；手动刷新接口 `/api/refresh` 仍严格拒绝跨源。
 
 ## 快速开始
 
@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` 用 concurrently 并行拉起开发 API（`--port 8788 --data-dir .dev-data --dev-api`）与 Vite `5173`，代理 `/api` 到 `http://127.0.0.1:8788`，不触碰生产 `8787` 与生产数据。开发页面访问 `http://127.0.0.1:5173`。
+`npm run dev` 用 concurrently 并行拉起开发 API（`--port 8788 --data-dir .dev-data --db-path default --dev-api`）与 Vite `5173`，代理 `/api` 到 `http://127.0.0.1:8788`。开发 API 的日志与第三方原始缓存放在 `.dev-data`，但 `--db-path default` 让它与正式 `8787` **共用同一个默认 SQLite 业务库**，因此开发页（建议用 `http://localhost:5173` 访问）与正式页共享同一份排期和追番数据。测试显式传临时 `--data-dir` 且不带 `--db-path` 时，数据库仍隔离在各临时目录内。
 
 生产与常用命令：
 
@@ -30,8 +30,9 @@ npm run typecheck        # tsc --noEmit
 npm test                 # 离线单测：node --test "server/__tests__/*.test.js"
 npm run verify           # typecheck + 离线测试 + build
 npm run test:e2e         # build + Playwright（P1–P18 与 T12，离线拦截 /api/*）
+npm run test:e2e:sqlite  # 真实 Express + SQLite 的多入口同步集成 E2E（独立临时端口与临时库）
 npm run test:live        # 可选联网冒烟：AniList 极简查询 + jsDelivr HEAD，60 秒总超时
-npm run build:standalone # 生成可双击打开的 番剧时间表.html（离线快照）
+npm run build:standalone # 从 SQLite 读取排期，生成可双击打开的 番剧时间表.html（单文件快照）
 ```
 
 后台常驻（Windows，普通用户权限即可，无需管理员）：
@@ -54,7 +55,8 @@ npm run service:stop       # 只停止本服务（按 pid + runtime 路径 + 命
 
 - 心跳：页面可见时每 5 秒 `POST /api/presence` 上报一次；标签页切到后台按 10 分钟 TTL 保活；关闭页面用 `sendBeacon` 上报离开。刷新页面、多个标签页只关一个都不会触发停机。
 - 服务刚启动、页面还没打开过时不会自动退出（必须先有客户端连上过才进入空闲判断）。
-- 自动停机期间 04:00 定时刷新不会运行；下次启动时若缓存已过期会立即补刷，离线单文件快照也不会自动更新。需要整夜常驻时用环境变量 `HOSO_AUTO_STOP=0`（或 `--auto-stop=false`）关闭该行为；开发模式（`--dev-api`）与公网部署（非回环主机）默认关闭。
+- 本机双击的 `番剧时间表.html` 与本机浏览器打开的 GitHub Pages 在探测到本机后端在线后也会发送跨源心跳，避免它们正在使用时后端因无心跳而自动停机；后端不在线时它们暂停心跳与高频探测。浏览器无法远程启动已停机的本机服务，需先通过启动器或 `npm run service:start` 拉起。
+- 自动停机期间 04:00 定时刷新不会运行；下次启动时若缓存已过期会立即补刷，HTML 内嵌兜底快照也不会自动更新。需要整夜常驻时用环境变量 `HOSO_AUTO_STOP=0`（或 `--auto-stop=false`）关闭该行为；开发模式（`--dev-api`）与公网部署（非回环主机）默认关闭。
 - 诊断：`GET /api/presence` 返回当前在线客户端数、是否已 armed 与宽限期；`logs/watchdog.log` 中的 `idle skip` 表示看门狗因空闲停机标记而跳过拉起。
 
 ## 双击离线查看
@@ -66,7 +68,7 @@ npm run refresh           # 先从 AniList 拉取最新排期到本机缓存
 npm run build:standalone  # 再把缓存镶进 番剧时间表.html
 ```
 
-后台常驻服务每次刷新成功后会自动更新这个文件的快照，所以正常使用下无需手动执行。离线快照是静态数据，没有“更新数据”按钮；要看实时数据或手动更新，请打开 **http://127.0.0.1:8787**。封面图片来自 AniList，断网时会显示占位纹，不影响文字排期。
+后台常驻服务每次刷新成功后会自动回写这个文件的兜底快照，所以正常使用下无需手动执行。打开页面时它会**优先请求本机后端 `http://127.0.0.1:8787` 从 SQLite 读取排期**（2.5 秒超时），连不上后端时才回退到本浏览器上次成功的排期缓存与 HTML 内嵌快照。静态页仍不显示“更新数据”按钮；要手动触发上游更新，请打开 **http://127.0.0.1:8787**。封面图片来自 AniList，断网时会显示占位纹，不影响文字排期。
 
 
 ## 首屏、卡片与数据更新交互
@@ -81,14 +83,20 @@ npm run build:standalone  # 再把缓存镶进 番剧时间表.html
 
 主页放送行右侧的「追番」按钮（加号/对勾图标加文字，悬停或键盘聚焦「已追」时提示「取消」）、详情弹窗内的开关与「// FOLLOWING / 我的追番」面板实时同步：按 AniList `mediaId` 去重，列出中文名与本周最近未播的时间和话数；已追但本周无排期或全部已播的作品（含当季目录中的作品）排在末尾并标「本周无待播」，仍可在面板内点开详情或取消。桌面端该面板位于侧栏「接下来」与「更新记录」之间；窄屏（不超过 900px）有追番时移到放送列表上方，没有追番时不显示空面板（桌面空态只显示「还没有追番」）。
 
-清单只存在当前浏览器 `localStorage['hoso-follows']`，值为正整数 `mediaId` 去重数组的 JSON（如 `[810001,810076]`），不写服务端、不随 `<DATA_DIR>` 备份；换浏览器、换设备或清空站点数据会丢失记录。双击离线单文件 `番剧时间表.html` 同样可以追番与取消，记录遵循浏览器对本地文件的存储策略。
+追番清单的权威数据存于本机服务端 **SQLite 数据库 `<DATA_DIR>/data/hoso.sqlite`**（`follows` 表），随数据库文件一起备份。只要在这台电脑上用浏览器打开以下入口，且本机后端在运行，它们读写的都是同一份追番：正式页 `http://127.0.0.1:8787`（或 `localhost:8787`）、Vite 开发页 `http://localhost:5173`、双击本地 `番剧时间表.html`、以及本机浏览器打开的 GitHub Pages `https://victorthirty.github.io/hoso-timetable/`。
+
+- **首次迁移**：每个浏览器配置首次连上新后端时，会把它原 `localStorage['hoso-follows']` 里的 ID 以**并集只增**方式导入 SQLite（不会删掉其它入口已导入的追番）；成功后写入导入标记 `'hoso-follows-imported-v1'`，之后不再重复全量导入。
+- **在线同步**：点击先乐观更新界面并写 localStorage 镜像 `hoso-follows`，再写服务端；同源标签通过 `BroadcastChannel` 秒级同步，跨源入口通过可见时每 5 秒轮询与切回页面立即拉取收敛。换浏览器（如 Edge 换 Chrome）只要都连上本机后端也共享同一份清单；但不同浏览器**离线期间**尚未同步的队列各自独立。
+- **离线兜底与合并**：后端不在线时静态页仍可看缓存/内嵌排期，追番改动暂存到 `localStorage['hoso-follows-pending-v1']`，后端恢复后自动按绝对赋值重放合并进 SQLite。
+- **GitHub Pages 的「本地网络访问」权限（本机 Edge 实测）**：`8787`、Vite `5173` 和本地双击 HTML（`file://`）跨源访问本机后端无需额外授权；而 GitHub Pages 是公网 `https` 源，本机 Edge 的 Local Network Access 权限默认拒绝公网源访问 `127.0.0.1`（报错 `Permission was denied ... loopback address space`）。需在 Edge 地址栏左侧网站设置/权限图标中把「本地网络访问」（Local Network Access）改为「允许」（或浏览器询问时允许），授权后页面下一轮轮询即自动切换到在线排期与同步追番；未授权期间 Pages 自动回退到内嵌/缓存排期、追番暂存本地队列，不会报错崩溃，授权后离线队列也会自动合并。
+- **边界**：手机、其它电脑或外网访问者打开 Pages 时，请求的是他们自己电脑的 `127.0.0.1:8787`，不会连到这台电脑，也不与部署者同步；本功能不做跨公网同步。
 
 ## 当季目录与搜索
 
 搜索框（眉标 `// SEARCH`，搜索结果标题旁计数显示「本周 X / 其他 Y」）覆盖**当季作品目录**：既搜本周 `items`，也搜顶层 `catalog` 中本季已完结、本周无排期的作品，匹配字段为中文标题、原名、罗马字、英文名与别名。点击任意日期退出搜索并保留已选类型筛选，不再暗地重置类型。
 
 - **分组展示**：目录命中以独立分组（眉标 `// SEASON CATALOG`，标题「本周无排期（M 部）」）显示在本周结果下方。目录行左列显示开播日期（`MM.DD` 加「开播」，缺失时写「开播日未定」）而非重复写「本周无排期」；右侧状态徽标仅在状态有中文映射（如「已完结」）时显示，不直出未知英文原值、不写「未标注」，不构造播出时刻、不调用 `getAiringStatus`。点开详情时日期旁显示「本周无排期」小注（不占「本周播出时间」字段行），中文简介与追番均可用。目录分组只收 `mediaId` 不在本周 `items` 中的条目，按目录热度顺序去重；类型筛选同时作用于目录命中，本周 0 命中但目录有命中时不显示空态。搜索加类型组合无结果时，空态提供两个按钮：主按钮「清除类型，保留搜索」只清类型，次按钮「清空全部」同时清空关键词与类型。
-- **目录元数据**：缓存 `data/schedule.json` 顶层 `catalog` 是可选的作品级数组（与 `items` 同源，不含 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`），不参与 `dayCounts`/`weekTotal`/`weekMediaTotal` 与 `meta.sources.bangumiData` 命中统计，也不改变本周放送列表、看板与统计口径。目录查询失败沿用 AniList 致命策略：整轮刷新失败、保留旧缓存，不静默发布空目录。
+- **目录元数据**：SQLite 排期快照（升级前遗留备份为 `data/schedule.json`）顶层 `catalog` 是可选的作品级数组（与 `items` 同源，不含 `airingId`/`airingAt`/`episode`/`weekday`/`date`/`time`），不参与 `dayCounts`/`weekTotal`/`weekMediaTotal` 与 `meta.sources.bangumiData` 命中统计，也不改变本周放送列表、看板与统计口径。目录查询失败沿用 AniList 致命策略：整轮刷新失败、保留旧缓存，不静默发布空目录。
 - **旧缓存兼容**：`schemaVersion` 保持 `1`，无 `catalog` 字段的旧缓存仍合法；前端一律 `data.catalog ?? []` 兜底，按日列表与仅本周搜索照常工作，离线单文件内联的同一份文档也可搜目录。
 - **合并部署顺序（不可逆）**：合并含当季目录的代码后，Windows 常驻服务仍运行旧版 `server/runtime.js`（本次 diff 未升级 `package.json` 版本号，安装器不会因此触发升级），下一次 04:00 自动刷新会按旧代码重写 `data/schedule.json` 并直接丢弃 `catalog`，造成「目录时有时无」的静默回归。必须先执行 `npm run service:stop && npm run service:start`（或 `npm run service:install`）让常驻进程加载新代码，再执行 `npm run refresh` 生成含 `catalog` 的缓存，最后执行 `unset HOSO_DATA_DIR && npm run build:standalone`（Windows PowerShell 用 `Remove-Item Env:HOSO_DATA_DIR -ErrorAction SilentlyContinue`）重建离线单文件。顺序不可逆：先 `npm run refresh` 只写一次缓存，旧服务在下次 04:00 仍会用旧代码覆盖并抹掉 `catalog`；旧代码未加载前重建 standalone 也只能内嵌无目录的旧快照。
 
@@ -124,7 +132,7 @@ npm run build:standalone  # 再把缓存镶进 番剧时间表.html
 npm run descriptions:check
 ```
 
-脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中当季目录（`items` 与可选 `catalog ?? []` 合并后按 `mediaId` 去重）与简介库，输出「中文简介覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 英文简介预览`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
+脚本默认从 SQLite `<DATA_DIR>/data/hoso.sqlite` 读取当季目录（`items` 与可选 `catalog ?? []` 合并后按 `mediaId` 去重）并与简介库对比，输出「中文简介覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 英文简介预览`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。可用 `--data-dir` 与 `--db-path` 指定其它数据库；旧版 `data/schedule.json` 仅能通过显式 `--schedule <path>` 作为调试输入读取，库路径仍用 `--library <path>`。
 
 新增或修正条目：在 `entries` 中按 `mediaId` 增改，保持 `version: 1`，不要删除已有条目；先用 `npm run descriptions:check` 拿到缺失列表，逐条按来源规则补齐后再跑一次确认 100% 覆盖。服务端每次刷新都会重新读取简介库，因此常驻服务无需重启即可生效；若服务未运行，先 `npm run service:stop && npm run service:start && npm run refresh`。
 
@@ -153,7 +161,7 @@ npm run descriptions:check
 npm run titles:check
 ```
 
-脚本对比当前缓存 `<DATA_DIR>/data/schedule.json` 中当季目录（`items` 与可选 `catalog ?? []` 合并后按 `mediaId` 去重）里 `title` 仍非中文（不含汉字，或含平假名/片假名——含「日文汉字＋假名」混排）且标题库未收录的 `mediaId`，输出「非中文标题覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 罗马字`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。需要指定其它路径时可加 `--schedule <path>` 与 `--library <path>`。
+脚本默认从 SQLite `<DATA_DIR>/data/hoso.sqlite` 读取当季目录（`items` 与可选 `catalog ?? []` 合并后按 `mediaId` 去重）里 `title` 仍非中文（不含汉字，或含平假名/片假名——含「日文汉字＋假名」混排）且标题库未收录的 `mediaId`，输出「非中文标题覆盖：已收录 / 总数」、缺失清单（`mediaId | 原名 | 罗马字`）、来源分布和库校验错误；无缺失且 0 校验错误时退出码为 0。可用 `--data-dir` 与 `--db-path` 指定其它数据库；`--schedule <path>` 仅用于显式读取旧 JSON 调试。
 
 新增或修正条目：在 `entries` 中按 `mediaId` 增改，保持 `version: 1`，不要删除已有条目；先用 `npm run titles:check` 拿到缺失列表，逐条按来源规则补齐后再跑一次确认 100% 覆盖。改库后先用 `npm run refresh` 刷新缓存，再按下方命令重建 standalone（`npm run build:standalone`）。
 
@@ -175,24 +183,25 @@ CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
 
 | 相对路径 | 用途 |
 | --- | --- |
-| `data/schedule.json` | 校验通过的周排期快照（契约 `shared/schedule.schema.json`，`schemaVersion:1`，顶层可选 `catalog` 为当季作品目录） |
-| `data/status.json` | 刷新状态、自动补刷退避进度 |
-| `data/refresh.lock` | 单飞刷新锁 |
-| `cache/` | bangumi-data 远端快照缓存（含 ETag） |
+| `data/hoso.sqlite`（及 `-wal`、`-shm`） | 唯一运行时业务数据库：排期与当季目录快照（`schedule_snapshot`、`schedule_items`、`catalog_items` 表，契约 `schemaVersion:1`）、刷新状态 `refresh_status`、追番 `follows` 与跨进程刷新锁 `refresh_lock`；WAL 模式多进程共享 |
+| `data/schedule.json` | 升级前遗留的只读历史备份（首次启动迁移到 SQLite 后保留，运行时不再读写、不隔离改名） |
+| `data/status.json`、`data/refresh.lock` | 升级前遗留的状态与文件锁，运行时不再使用 |
+| `cache/` | bangumi-data 远端原始快照缓存（含 ETag，可重建） |
 | `logs/` | `server.log`、`watchdog.log`：单文件 5MB 轮转 1 份（`.1`）；`install.log`：只增写，不轮转 |
 | `runtime/` | 后台独立使用的 `node-<版本>-<哈希前8位>.exe` 副本 |
 | `launcher/` | 安装器生成的隐藏启动器（VBS 或 PowerShell） |
 | `config.json` | 仅 `host` 与 `port` 两个键 |
 | `install-state.json` | 安装状态（版本、任务名、模式、端口、项目根等） |
 
-**重置缓存**：先 `npm run service:stop`（或 `npm run service:uninstall`，不带 `-PurgeData`）停掉服务，备份需要的 `data/` 内容后删除 `data/schedule.json`；服务或 `npm run refresh` 启动时会按契约自动重建，损坏文件会被隔离成 `schedule.corrupt-<时间戳>.json` 而不是直接删除。不要手工编辑 JSON，校验失败会被视为损坏。
+**备份、重置与迁移**：普通卸载默认保留 `data/`（含 SQLite 及其 WAL/SHM 文件）。备份或移动数据库前必须先停服并同时停掉 dev 服务，再复制整个 `data/` 目录（只拷 `.sqlite` 主文件会漏掉 WAL 里未 checkpoint 的事务）。**不要在服务运行时手删或手改 `.sqlite` 文件**。直接删除 `hoso.sqlite` 会把追番记录一起删掉；只想重置排期而不动追番时，先停服备份，再用 `node:sqlite` 在事务中仅清空 `schedule_items`、`catalog_items`、`schedule_snapshot` 三表，下次启动/刷新会自动补刷。首次启动若检测到旧 `data/schedule.json` 且库内尚无快照，会一次性无损导入（旧文件原样保留，并在 `app_meta` 写入迁移标记防止再次复活导入）。
 
 ## 配置优先级
 
 优先级从高到低：**命令行参数 > 环境变量 > `<数据目录>/config.json` > 默认值**。
 
-- 命令行：`--port`、`--host`、`--data-dir`、`--dev-api`（也支持 `--port=9000` 形式）。
-- 环境变量：`HOSO_PORT`（未设置时回退平台注入的 `PORT`）、`HOSO_HOST`、`HOSO_DATA_DIR`、`HOSO_ADMIN_TOKEN`、`HOSO_ALLOWED_HOSTS`（逗号分隔的额外 Host 白名单）、`RENDER_EXTERNAL_HOSTNAME`（Render 自动注入的外部域名，设置后会放行该域名及本机 localhost 健康检查）、`HOSO_HTTPS_PROXY`（回退 `HTTPS_PROXY` / `https_proxy`）。
+- 命令行：`--port`、`--host`、`--data-dir`、`--db-path`、`--dev-api`（也支持 `--port=9000` 形式）。
+- 环境变量：`HOSO_PORT`（未设置时回退平台注入的 `PORT`）、`HOSO_HOST`、`HOSO_DATA_DIR`、`HOSO_DB_PATH`、`HOSO_ADMIN_TOKEN`、`HOSO_ALLOWED_HOSTS`（逗号分隔的额外 Host 白名单）、`RENDER_EXTERNAL_HOSTNAME`（Render 自动注入的外部域名，设置后会放行该域名及本机 localhost 健康检查）、`HOSO_HTTPS_PROXY`（回退 `HTTPS_PROXY` / `https_proxy`）。
+- 数据库路径：默认 `<dataDir>/data/hoso.sqlite`（绝对化）。`--db-path default` 或 `HOSO_DB_PATH=default` 固定指向系统默认数据目录下的库（供 dev 8788 与正式 8787 共库），显式传 `--db-path` 时优先于 `HOSO_DB_PATH`。`config.json` 中的 `dbPath` 键会被忽略并警告。
 - `config.json` **仅读取 `host` 与 `port`**（非敏感项），示例 `{"port": 8787}`；端口范围 1024–65535。改端口后需重新安装服务。
 - 代理：网络受限时设置 `HOSO_HTTPS_PROXY` 即可，诊断输出只显示“代理：已启用/未启用”，日志与 health 都不写代理 URL、令牌或请求头，**不要在任何配置文件里写明文凭据**。
 - 令牌：仅当把 `host` 改为非回环地址时才必须提供 `HOSO_ADMIN_TOKEN`（否则启动退出码 2）；本机回环使用不需要令牌。令牌用 SHA-256 加常量时间比较，不进日志、错误响应、health 与前端存储。
@@ -204,7 +213,7 @@ CODEBUDDY_SAFE_DELETE_BULK_APPROVAL_ENABLED=0 npm run build:standalone
 
 ```text
 shared/           北京时间、倒计时、搜索、格式化与 UI 状态纯函数（含 .d.ts 与契约）
-server/            Express API、单飞刷新、原子缓存、调度、安全、诊断与 CLI
+server/            Express API、单飞刷新、SQLite 存储（lib/sqlite-*.js）、调度、安全、诊断与 CLI
 src/              React 19 + Vite 8 前端与样式
 src/vendor/endfield/  endfield-ui 资产与随附 LICENSE
 public/           theme-init.js、favicon.svg
@@ -212,6 +221,7 @@ scripts/          PowerShell 安装、卸载、状态、控制、看门狗与公
 test/fixtures/    测试夹具（均标注“测试数据”）
 tests/e2e/         Playwright 规格与夹具服务器（均标注“测试数据”）
 tests/live/        可选联网冒烟
+tests/e2e-sqlite/  真实 Express + SQLite 的多入口同步集成 E2E
 docs/runbook.md    运维手册
 THIRD-PARTY-NOTICES.md  第三方许可与署名汇总
 ```

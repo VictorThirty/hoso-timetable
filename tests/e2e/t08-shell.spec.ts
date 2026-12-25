@@ -6,7 +6,7 @@ import {
   makeScheduleDoc as makeScheduleDocRaw,
 } from '../../test/fixtures/schedule-fixtures.js';
 import type { ScheduleItem, ScheduleResponse } from '../../src/types';
-import { expectNoHorizontalOverflow, waitForLayout } from './helpers';
+import { expectNoHorizontalOverflow, mockFollowsApi, waitForLayout } from './helpers';
 
 // 夹具 JS 工厂的 nowIso 默认参数会被 TS 推断为单一字面量；E2E 需要任意 nowIso，故收窄为显式签名。
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -41,6 +41,7 @@ async function mockSchedule(page: Page, body: unknown): Promise<void> {
 async function openShell(page: Page, body: unknown, nowIso: string): Promise<void> {
   await page.unroute(API_PATTERN).catch(() => undefined);
   await page.route('**/api/presence**', (route) => route.fulfill({ status: 204, body: '' }));
+  await mockFollowsApi(page);
   await page.clock.setFixedTime(new Date(nowIso));
   await mockSchedule(page, body);
   await page.goto('/');

@@ -140,6 +140,72 @@ export function createRefreshManager({
   /** @type {{runId:string, startedAtMs:number, startedAtIso:string, promise:Promise<any>|null, manualWaiter:boolean}|null} */
   let inFlight = null;
   let lastManualCompletedAt = null;
+  const isSqliteStorage = Boolean(
+    storage && storage.kind === 'sqlite' && typeof storage.getStateVersion === 'function',
+  );
+  let seenVersion = null;
+  let initialized = false;
+
+  function refreshSeenVersion() {
+    if (!isSqliteStorage) return;
+    try {
+      seenVersion = storage.getStateVersion();
+    } catch {
+      seenVersion = null;
+    }
+  }
+
+  function applyLoadedCache(loaded) {
+    if (loaded && loaded.state === 'ok') {
+      cache = loaded.doc;
+      lastLoadState = 'ok';
+    } else if (loaded && loaded.state === 'corrupt') {
+      cache = null;
+      lastLoadState = 'corrupt';
+    } else {
+      cache = null;
+      lastLoadState = 'missing';
+    }
+  }
+
+  function applyLoadedStatus(loadedStatus) {
+    status = isPlainObject(loadedStatus)
+      ? { ...createDefaultStatus(), ...cloneStatus(loadedStatus) }
+      : createDefaultStatus();
+  }
+
+  function syncFromStorage() {
+    if (!isSqliteStorage || !initialized) return;
+    try {
+      const current = storage.getStateVersion();
+      if (
+        seenVersion &&
+        current &&
+        current.schedule === seenVersion.schedule &&
+        current.status === seenVersion.status
+      ) {
+        return;
+      }
+      const loaded = storage.loadCache();
+      if (loaded && typeof loaded.then === 'function') return;
+      applyLoadedCache(loaded);
+      applyLoadedStatus(storage.loadStatus());
+      seenVersion = current;
+    } catch (error) {
+      log('warn', 'storage_sync_failed', {
+        message: '读取共享数据库最新状态失败，暂时沿用内存快照。',
+      });
+    }
+  }
+
+  function crossProcessRefreshing() {
+    if (!isSqliteStorage || inFlight !== null) return false;
+    try {
+      return Boolean(storage.readLock());
+    } catch {
+      return false;
+    }
+  }
 
   function log(level, event, fields) {
     if (!logger) return;
@@ -172,21 +238,11 @@ export function createRefreshManager({
       log('warn', 'temp_cleanup_failed', { message: '清理陈旧临时文件失败。' });
     }
     const loaded = await storage.loadCache();
-    if (loaded && loaded.state === 'ok') {
-      cache = loaded.doc;
-      lastLoadState = 'ok';
-    } else if (loaded && loaded.state === 'corrupt') {
-      // 隔离与 cache_corrupt 日志由 storage 记录；这里只记住加载状态，health.cache.state='corrupt'
-      cache = null;
-      lastLoadState = 'corrupt';
-    } else {
-      cache = null;
-      lastLoadState = 'missing';
-    }
+    applyLoadedCache(loaded);
     const loadedStatus = storage.loadStatus();
-    status = isPlainObject(loadedStatus)
-      ? { ...createDefaultStatus(), ...cloneStatus(loadedStatus) }
-      : createDefaultStatus();
+    applyLoadedStatus(loadedStatus);
+    initialized = true;
+    refreshSeenVersion();
     log('info', 'cache.loaded', {
       data: { mode: lastLoadState, items: cache ? cache.items.length : 0 },
     });
@@ -198,15 +254,18 @@ export function createRefreshManager({
   // ---------------------------------------------------------------------------
 
   function getCacheMeta() {
+    syncFromStorage();
     return cache ? cache.meta : null;
   }
 
   function getStatus() {
+    syncFromStorage();
     return cloneStatus(status);
   }
 
   function isRefreshing() {
-    return inFlight !== null;
+    syncFromStorage();
+    return inFlight !== null || crossProcessRefreshing();
   }
 
   function getLastLoadState() {
@@ -243,7 +302,7 @@ export function createRefreshManager({
       isStale: computeIsStale(doc.meta, nowMs),
       lastAttemptAt: status.lastAttemptAt ?? null,
       lastError: exposedLastError(doc),
-      refreshing: inFlight !== null,
+      refreshing: inFlight !== null || crossProcessRefreshing(),
       manualCooldownSec: cooldown.seconds,
       manualRefreshAvailableAt:
         cooldown.availableAtMs === null ? null : new Date(cooldown.availableAtMs).toISOString(),
@@ -256,6 +315,7 @@ export function createRefreshManager({
   // ---------------------------------------------------------------------------
 
   function getSnapshot(nowMs) {
+    syncFromStorage();
     const t = nowMs === undefined || nowMs === null ? nowFn() : nowMs;
     const serverNow = new Date(t).toISOString();
 
@@ -314,6 +374,7 @@ export function createRefreshManager({
   // ---------------------------------------------------------------------------
 
   function getHealth(nowMs) {
+    syncFromStorage();
     const t = nowMs === undefined || nowMs === null ? nowFn() : nowMs;
     const meta = cache ? cache.meta : null;
     const generatedAt = meta?.generatedAt ?? null;
@@ -348,7 +409,7 @@ export function createRefreshManager({
       },
       boundarySatisfied:
         cache !== null && Number.isFinite(generatedAtMs) && isBoundarySatisfied(generatedAtMs, t),
-      refreshing: flight !== null,
+      refreshing: flight !== null || crossProcessRefreshing(),
       // 挂死判断只读 refreshStartedAt（本次 in-flight 的开始时刻），绝不取 lastAttempt.at
       refreshStartedAt: flight
         ? flight.startedAtIso ?? new Date(flight.startedAtMs).toISOString()
@@ -419,6 +480,7 @@ export function createRefreshManager({
       await storage.saveSchedule(doc);
       cache = doc;
       lastLoadState = 'ok';
+      refreshSeenVersion();
 
       const durationMs = Math.max(0, finishedAt - startedAtMsFlight);
       const nextStatus = {
@@ -437,6 +499,7 @@ export function createRefreshManager({
       status = nextStatus;
       try {
         await storage.saveStatus(nextStatus);
+        refreshSeenVersion();
       } catch (statusError) {
         log('warn', 'refresh_status_write_failed', {
           runId,
@@ -510,6 +573,7 @@ export function createRefreshManager({
       status = nextStatus;
       try {
         await storage.saveStatus(nextStatus);
+        refreshSeenVersion();
       } catch (statusError) {
         log('warn', 'refresh_status_write_failed', {
           runId,
